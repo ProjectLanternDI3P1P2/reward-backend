@@ -1,0 +1,18 @@
+Télémétrie
+---------
+Les outils de couverture du code collectent des données d’utilisation qui nous permettent d’améliorer votre expérience utilisateur. Microsoft collecte ces données. Vous pouvez refuser l’adhésion à la télémétrie en affectant la valeur « 1 » à la variable d’environnement DOTNET_COVERAGE_TELEMETRY_OPTOUT en tirant parti de l’interpréteur de commandes de votre choix.
+
+Ce message ne s’affiche qu’une seule fois. Définissez la variable d’environnement DOTNET_COVERAGE_NOLOGO sur « 1 » pour ne plus l’afficher à l’avenir.
+dotnet-coverage v18.11.0.0 [win-x64 - .NET 8.0.30]
+
+SessionId: e5694afe-b98f-4c3a-9785-490166c5a63d
+Exécuter des tests à partir de C:\Users\TheoLaforge\Documents\DIIAGE3\Projet 1\PROJET1\reward-backend-inventory\Reward.Test\bin\Debug\net10.0\Reward.Test.dll (net10.0|x64)
+C:\Users\TheoLaforge\Documents\DIIAGE3\Projet 1\PROJET1\reward-backend-inventory\Reward.Test\bin\Debug\net10.0\Reward.Test.dll (net10.0|x64) réussite (26s 557ms)
+
+Résumé de série de tests : Réussite!
+  total : 269
+  échec : 0
+  réussie : 269
+  ignoré : 0
+  durée : 27s 660ms
+Résultats de la couverture du code : loadtests/results/coverage.cobertura.xml

@@ -312,6 +312,10 @@ namespace Reward.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("HeroId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_inventory_hero_id");
+
                     b.ToTable("inventory", null, t =>
                         {
                             t.HasCheckConstraint("ck_inventory_capacities", "item_capacity > 0 AND potion_capacity > 0");

@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Moq;
+using Reward.Application.Authorization;
 using Reward.Application.Features.InventoryUseCase.EquipItem;
 using Reward.Application.Ports;
 using Reward.Domain.Entities;
@@ -191,19 +192,42 @@ public sealed class EquipItemCommandHandlerTests
         await action.Should().ThrowAsync<ItemNotEquippableException>();
     }
 
+    [Fact]
+    public async Task Handle_HeroNotVerifiedForThePlayer_RefusesWithoutEquipping()
+    {
+        // Arrange: no verified hero, as for a call that bypassed the ownership check.
+        var item = CreateItemInstance("SWORD");
+        var repository = CreateRepository(item);
+        var handler = new EquipItemCommandHandler(
+            repository.Object,
+            new HeroAccessContext(),
+            new FixedClock()
+        );
+
+        // Act
+        Func<Task> action = () =>
+            handler.Handle(
+                new EquipItemCommand(WarriorHeroId, item.Id, Guid.NewGuid()),
+                TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        await action.Should().ThrowAsync<UnauthorizedException>();
+        item.Status.Should().NotBe(ItemInstanceStatus.Equipped);
+    }
+
     private static EquipItemCommandHandler CreateHandler(Mock<IInventoryRepository> repository)
     {
-        var profiles = new Mock<IHeroProfileClient>();
-        profiles
-            .Setup(client => client.GetByHeroIdAsync(WarriorHeroId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(
-                new HeroProfile(
-                    WarriorHeroId,
-                    3,
-                    new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "WARRIOR" }
-                )
-            );
-        return new EquipItemCommandHandler(repository.Object, profiles.Object, new FixedClock());
+        // The ownership behavior verified the hero before the handler runs.
+        var heroAccess = new HeroAccessContext
+        {
+            VerifiedHero = new HeroProfile(
+                WarriorHeroId,
+                3,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "WARRIOR" }
+            ),
+        };
+        return new EquipItemCommandHandler(repository.Object, heroAccess, new FixedClock());
     }
 
     private static Mock<IInventoryRepository> CreateRepository(

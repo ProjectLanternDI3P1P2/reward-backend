@@ -256,6 +256,8 @@ public sealed class GenerateChestLootHttpIntegrationTests(ChestLootGrpcFixture f
             "NORMAL"
         );
         using HttpClient client = fixture.CreateHttpClient();
+        // Claiming is a player action on an owned hero: send the identity the gateway forwards.
+        client.DefaultRequestHeaders.Add("X-User-Id", IntegrationHeroProfileClient.OwnerUserId);
         GenerateChestLootResult generated = await PostSuccessAsync(client, request);
         generated.State.Should().Be("FILLED");
         await using (AsyncServiceScope fullScope = fixture.Services.CreateAsyncScope())

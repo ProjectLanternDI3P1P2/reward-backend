@@ -1,0 +1,52 @@
+time="2026-11-26T12:18:30Z" level=warning msg="Insufficient VUs, reached 300 active VUs and cannot initialize more" executor=ramping-arrival-rate scenario=reads
+
+
+  █ THRESHOLDS 
+
+    dropped_iterations
+    ✗ 'count<100' count=9521
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+    inventory_read_duration
+    ✗ 'p(95)<200' p(95)=2.8s
+    ✗ 'p(99)<500' p(99)=3.25s
+
+    inventory_write_duration
+    ✗ 'p(95)<500' p(95)=11.56s
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 35098   106.288092/s
+    checks_succeeded...: 100.00% 35098 out of 35098
+    checks_failed......: 0.00%   0 out of 35098
+
+    ✓ read is 200
+    ✓ write accepted or refused cleanly
+
+    CUSTOM
+    inventory_read_duration........: avg=1.53s min=57.66ms med=1.82s max=4.47s  p(90)=2.58s p(95)=2.8s  
+    inventory_write_duration.......: avg=3.1s  min=84.54ms med=2.1s  max=15.17s p(90)=5.56s p(95)=11.56s
+
+    HTTP
+    http_req_duration..............: avg=1.57s min=57.66ms med=1.82s max=15.17s p(90)=2.6s  p(95)=2.85s 
+      { expected_response:true }...: avg=1.57s min=57.66ms med=1.82s max=15.17s p(90)=2.6s  p(95)=2.85s 
+    http_req_failed................: 0.00%  0 out of 35101
+    http_reqs......................: 35101  106.297177/s
+
+    EXECUTION
+    dropped_iterations.............: 9521   28.832666/s
+    iteration_duration.............: avg=1.57s min=57.97ms med=1.83s max=15.17s p(90)=2.6s  p(95)=2.85s 
+    iterations.....................: 35098  106.288092/s
+    vus............................: 0      min=0          max=309
+    vus_max........................: 320    min=70         max=320
+
+    NETWORK
+    data_received..................: 152 MB 459 kB/s
+    data_sent......................: 5.3 MB 16 kB/s
+
+
+
+time="2026-11-26T12:21:23Z" level=error msg="thresholds on metrics 'dropped_iterations, inventory_read_duration, inventory_write_duration' have been crossed"

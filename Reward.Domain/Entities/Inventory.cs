@@ -21,12 +21,8 @@ public sealed class Inventory
         ArgumentNullException.ThrowIfNull(itemInstance);
 
         bool isPotion = IsPotion(itemInstance.Item.Category.Label);
-        int occupiedSlots = ItemInstances.Count(instance =>
-            IsPotion(instance.Item.Category.Label) == isPotion
-        );
-        int capacity = isPotion
-            ? Math.Min(PotionCapacity, MaximumPotionSlots)
-            : Math.Min(ItemCapacity, MaximumItemSlots);
+        int occupiedSlots = CountOccupiedSlots(isPotion);
+        int capacity = GetCapacity(isPotion);
 
         if (occupiedSlots >= capacity)
         {
@@ -36,6 +32,16 @@ public sealed class Inventory
 
         ItemInstances.Add(itemInstance);
     }
+
+    /// <summary>Number of potion slots (or non-potion slots) currently occupied.</summary>
+    public int CountOccupiedSlots(bool potions) =>
+        ItemInstances.Count(instance => IsPotion(instance.Item.Category.Label) == potions);
+
+    /// <summary>Effective capacity for potions (or non-potion items), capped by the game rules.</summary>
+    public int GetCapacity(bool potions) =>
+        potions
+            ? Math.Min(PotionCapacity, MaximumPotionSlots)
+            : Math.Min(ItemCapacity, MaximumItemSlots);
 
     private static bool IsPotion(string categoryLabel) =>
         categoryLabel.ToItemCategory() == ItemCategory.Potion;

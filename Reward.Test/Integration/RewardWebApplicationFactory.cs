@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Reward.Application.Ports;
 using Reward.Infrastructure.Persistence;
 
 namespace Reward.Test.Integration;
@@ -35,6 +36,9 @@ public sealed class RewardWebApplicationFactory(string connectionString)
                 Options.Create(new DatabaseOptions { DefaultConnection = connectionString })
             );
             services.AddDbContext<RewardDbContext>(options => options.UseNpgsql(connectionString));
+            // Player is not running: ownership answers come from a deterministic stand-in.
+            services.RemoveAll<IHeroProfileClient>();
+            services.AddScoped<IHeroProfileClient, IntegrationHeroProfileClient>();
         });
     }
 }

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Reward.Application.Observability;
 using Reward.Application.Ports;
 using Reward.Domain.Services;
 using Reward.Infrastructure.Grpc;
@@ -35,7 +36,8 @@ public static class InfrastructureServiceRegistration
             .AddSingleton<LootSelectionService>()
             .AddSingleton<BossLootSelectionService>()
             .AddSingleton<IRandomSource, CryptoRandomSource>()
-            .AddSingleton<IHeroProfileClient, MockHeroProfileClient>()
+            // Outermost on purpose: the KPI reflects what the transaction actually committed.
+            .AddTransient(typeof(IPipelineBehavior<,>), typeof(InventoryMetricsBehavior<,>))
             .AddTransient(typeof(IPipelineBehavior<,>), typeof(CommandTransactionBehavior<,>))
             .AddEfConnection()
             .AddRepositories()

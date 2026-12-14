@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Reward.Application.Messaging;
+using Reward.Application.Observability;
 using Reward.Domain.Entities;
 using Reward.Domain.Services;
 using Reward.Infrastructure.Persistence;
@@ -10,9 +11,31 @@ namespace Reward.Infrastructure.Messaging;
 public sealed class OutboxDispatcher(
     RewardDbContext dbContext,
     IMessagePublisher publisher,
-    IClock clock
+    IClock clock,
+    RewardMetrics metrics
 )
 {
+    /// <summary>
+    /// Refreshes the backlog KPIs: how many committed events are waiting, and for how long the
+    /// oldest has been waiting. Uses the pending-row index; one cheap query per worker cycle.
+    /// </summary>
+    public async Task RefreshBacklogAsync(CancellationToken cancellationToken)
+    {
+        IQueryable<OutboxMessage> pending = dbContext
+            .OutboxMessages.AsNoTracking()
+            .Where(message => message.PublishedAtUtc == null);
+        int count = await pending.CountAsync(cancellationToken);
+        DateTimeOffset? oldest =
+            count == 0
+                ? null
+                : await pending.MinAsync(
+                    message => (DateTimeOffset?)message.OccurredAtUtc,
+                    cancellationToken
+                );
+        TimeSpan age = oldest is null ? TimeSpan.Zero : clock.UtcNow - oldest.Value;
+        metrics.UpdateOutboxBacklog(count, age < TimeSpan.Zero ? TimeSpan.Zero : age);
+    }
+
     /// <summary>Publishes and marks the next available message, if one exists.</summary>
     public async Task<bool> DispatchNextAsync(CancellationToken cancellationToken)
     {
@@ -63,6 +86,8 @@ public sealed class OutboxDispatcher(
             message.LastError = null;
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            // Counted only once the "published" mark is committed.
+            metrics.RecordOutboxPublished(message.Type);
             return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -73,6 +98,7 @@ public sealed class OutboxDispatcher(
         catch (Exception exception)
         {
             // Persist failure metadata and leave the row pending for a later worker pass.
+            metrics.RecordOutboxPublishFailure(message.Type);
             message.Attempts++;
             message.LastError =
                 exception.Message.Length <= 2000 ? exception.Message : exception.Message[..2000];

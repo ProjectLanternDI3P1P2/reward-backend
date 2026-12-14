@@ -1,9 +1,15 @@
+using Microsoft.Extensions.Logging;
 using Reward.Application.Ports;
 
 namespace Reward.Infrastructure.Services;
 
-/// <summary>Temporary local source until Player publishes the hero profile contract.</summary>
-public sealed class MockHeroProfileClient : IHeroProfileClient
+/// <summary>
+/// Local stand-in for Player's GetOwnedHero while it is not implemented. Knows the three seeded
+/// test heroes and treats every authenticated user as their owner. Enabled only by
+/// Grpc:Player:UseDevelopmentMock, never in a deployed environment.
+/// </summary>
+public sealed class MockHeroProfileClient(ILogger<MockHeroProfileClient> logger)
+    : IHeroProfileClient
 {
     private static readonly IReadOnlyDictionary<Guid, HeroProfile> Heroes = new Dictionary<
         Guid,
@@ -27,12 +33,23 @@ public sealed class MockHeroProfileClient : IHeroProfileClient
         ),
     };
 
-    public Task<HeroProfile> GetByHeroIdAsync(Guid heroId, CancellationToken cancellationToken)
+    public Task<HeroProfile?> GetOwnedHeroAsync(
+        string externalUserId,
+        Guid heroId,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(
-            Heroes.GetValueOrDefault(heroId)
-                ?? throw new KeyNotFoundException($"Hero '{heroId}' was not found.")
-        );
+        HeroProfile? hero = Heroes.GetValueOrDefault(heroId);
+        if (hero is not null)
+        {
+            logger.LogWarning(
+                "Development hero mock granted user {UserId} ownership of hero {HeroId}",
+                externalUserId,
+                heroId
+            );
+        }
+
+        return Task.FromResult(hero);
     }
 }

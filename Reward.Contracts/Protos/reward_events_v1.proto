@@ -67,3 +67,30 @@ message ChestLootClaimLog {
   string outcome = 4;
   int32 transferred_item_count = 5;
 }
+
+// Published (routing key rewards.equipment-changed.v1) when an equip or unequip
+// outside combat is committed. Written to the outbox in the same transaction as
+// the equipment change: consumers never see an event for a rolled-back change.
+// Delivery is at-least-once: consumers deduplicate on the envelope message_id.
+message EquipmentChanged {
+  string hero_id = 1;
+  string item_instance_id = 2;
+  string item_id = 3;
+  // EQUIPPED or UNEQUIPPED.
+  string change = 4;
+  // Slot codes involved, e.g. RIGHT_HAND, LEFT_HAND for a two-handed weapon.
+  repeated string slot_codes = 5;
+  // Items implicitly unequipped to free the slots (EQUIPPED only).
+  repeated string displaced_item_instance_ids = 6;
+}
+
+// Published (routing key rewards.inventory-item-consumed.v1) once per durable
+// consumption. A replayed request with the same idempotency key is answered from
+// the stored result and publishes nothing, so a use is never counted twice.
+message InventoryItemConsumed {
+  string hero_id = 1;
+  string item_instance_id = 2;
+  string item_id = 3;
+  string idempotency_key = 4;
+  int32 remaining_quantity = 5;
+}

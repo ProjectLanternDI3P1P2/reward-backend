@@ -10,6 +10,7 @@ using Reward.Domain.Entities;
 using Reward.Domain.Services;
 using Reward.Infrastructure.Messaging;
 using Reward.Infrastructure.Persistence;
+using Reward.Test.TestSupport;
 
 namespace Reward.Test.Integration.ChestLoot.Grpc;
 
@@ -375,7 +376,12 @@ public sealed class GenerateChestLootGrpcIntegrationTests(ChestLootGrpcFixture f
             .Returns(Task.CompletedTask);
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
         RewardDbContext dbContext = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
-        var dispatcher = new OutboxDispatcher(dbContext, publisher.Object, new FixedClock());
+        var dispatcher = new OutboxDispatcher(
+            dbContext,
+            publisher.Object,
+            new FixedClock(),
+            TestMetrics.Create()
+        );
 
         // Act until the PostgreSQL pending scan reports an empty queue.
         int dispatched = 0;
@@ -418,7 +424,12 @@ public sealed class GenerateChestLootGrpcIntegrationTests(ChestLootGrpcFixture f
             .ThrowsAsync(new InvalidOperationException("Broker rejected publication."));
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
         RewardDbContext dbContext = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
-        var dispatcher = new OutboxDispatcher(dbContext, publisher.Object, new FixedClock());
+        var dispatcher = new OutboxDispatcher(
+            dbContext,
+            publisher.Object,
+            new FixedClock(),
+            TestMetrics.Create()
+        );
 
         // Act through the dispatcher failure path that records retry metadata.
         Func<Task> action = async () =>

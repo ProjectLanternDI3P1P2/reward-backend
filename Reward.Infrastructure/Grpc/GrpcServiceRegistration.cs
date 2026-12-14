@@ -53,6 +53,7 @@ public static class GrpcServiceRegistration
         if (options.UseDevelopmentMock)
         {
             services.AddScoped<IPlayerParticipationClient, MockPlayerParticipationClient>();
+            services.AddScoped<IHeroProfileClient, MockHeroProfileClient>();
             return;
         }
 
@@ -73,6 +74,8 @@ public static class GrpcServiceRegistration
             .AddGrpcClient<RewardPlayerService.RewardPlayerServiceClient>(client =>
                 client.Address = new Uri(options.Address)
             )
-            .Services.AddScoped<IPlayerParticipationClient, PlayerParticipationGrpcClient>();
+            .Services.AddScoped<IPlayerParticipationClient, PlayerParticipationGrpcClient>()
+            // Same Player contract: ownership and profile of a hero (object-level authorization).
+            .AddScoped<IHeroProfileClient, PlayerHeroProfileGrpcClient>();
     }
 }

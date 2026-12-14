@@ -1,3 +1,5 @@
+using Reward.Application.Ports;
+using Reward.Presentation.Authentication;
 using Reward.Presentation.Extensions.LogExtension;
 using Reward.Presentation.Grpc.Interceptors;
 using Reward.Presentation.Middleware;
@@ -31,6 +33,8 @@ public static class BuilderExtension
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddOpenApi();
         builder.Services.AddHealthChecks();
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<ICallerContext, HttpCallerContext>();
         builder.Services.AddGrpc(options =>
         {
             options.Interceptors.Add<CorrelationIdInterceptor>();

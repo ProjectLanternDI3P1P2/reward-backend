@@ -61,15 +61,15 @@ public sealed class ClaimChestContentsCommandHandler(
             );
         }
 
+        // Nothing else creates a hero's bag: the first chest the hero claims does, with the
+        // game's full capacities. Without it a new hero could never keep any loot.
+        DateTimeOffset now = clock.UtcNow;
         Inventory inventory =
             await inventoryRepository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
-            ?? throw new KeyNotFoundException(
-                $"Inventory for hero '{request.HeroId}' was not found."
-            );
+            ?? CreateInventory(request.HeroId, now);
 
         // Every reward must fit: the inventory throws on the first one that does not, and
         // the command transaction then rolls back so the chest keeps all its rewards.
-        DateTimeOffset now = clock.UtcNow;
         var itemInstances = new List<ItemInstance>();
         foreach (RewardItem rewardItem in reward.Items.OrderBy(rewardItem => rewardItem.ItemId))
         {
@@ -123,6 +123,21 @@ public sealed class ClaimChestContentsCommandHandler(
                 .ToList(),
             false
         );
+    }
+
+    private Inventory CreateInventory(Guid heroId, DateTimeOffset now)
+    {
+        var inventory = new Inventory
+        {
+            Id = Guid.NewGuid(),
+            HeroId = heroId,
+            ItemCapacity = Inventory.MaximumItemSlots,
+            PotionCapacity = Inventory.MaximumPotionSlots,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        inventoryRepository.AddInventory(inventory);
+        return inventory;
     }
 
     // A stackable reward becomes one stack; any other reward takes one inventory

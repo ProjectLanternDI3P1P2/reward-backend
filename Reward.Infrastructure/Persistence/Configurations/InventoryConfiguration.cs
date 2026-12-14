@@ -22,5 +22,11 @@ public sealed class InventoryConfiguration : IEntityTypeConfiguration<Inventory>
         builder.Property(x => x.PotionCapacity).HasColumnName("potion_capacity");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+
+        // Every inventory read and every write lock (SELECT ... FOR UPDATE) looks the
+        // inventory up by hero. Without this index both scan the whole table, and the row
+        // lock waits grow with the number of heroes. Unique: one inventory per hero, which
+        // the repositories already assume with SingleOrDefault.
+        builder.HasIndex(x => x.HeroId).IsUnique().HasDatabaseName("ux_inventory_hero_id");
     }
 }

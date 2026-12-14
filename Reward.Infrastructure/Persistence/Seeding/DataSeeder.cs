@@ -2,6 +2,7 @@ using Bogus;
 using Microsoft.EntityFrameworkCore;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
+using Reward.Domain.Services;
 
 namespace Reward.Infrastructure.Persistence.Seeding;
 
@@ -31,6 +32,9 @@ public static class DataSeeder
         {
             await SeedInventoryDataAsync(context, cancellationToken);
         }
+
+        // Give every equippable item its stats, also in databases seeded before items had any.
+        await SeedItemStatsAsync(context, cancellationToken);
 
         // Seed chest contexts independently because older development databases already have inventories.
         await SeedChestLootDataAsync(context, cancellationToken);
@@ -78,6 +82,83 @@ public static class DataSeeder
         List<Equipment> equipment = CreateEquipment(inventories, instances, slots, now);
         await context.Equipment.AddRangeAsync(equipment, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Adds the <see cref="ItemStatRules"/> bonuses to every item that has no modifier yet.
+    /// Modifiers are shared rows ("ATTACK +4"), reused across items.
+    /// </summary>
+    internal static async Task SeedItemStatsAsync(
+        RewardDbContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        List<Item> items = await context
+            .Items.Include(item => item.Category)
+            .Include(item => item.Rarity)
+            .Where(item => !item.Modifiers.Any())
+            .ToListAsync(cancellationToken);
+        if (items.Count == 0)
+            return;
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        Dictionary<string, Modifier> modifiers = await context.Modifiers.ToDictionaryAsync(
+            modifier => modifier.Name,
+            cancellationToken
+        );
+        foreach (Item item in items)
+        {
+            if (!TryGetCategory(item.Category.Label, out ItemCategory category))
+                continue;
+            foreach (ItemStat stat in ItemStatRules.For(category, item.Rarity.Rank))
+            {
+                string name = ModifierName(stat);
+                if (!modifiers.TryGetValue(name, out Modifier? modifier))
+                {
+                    modifier = new Modifier
+                    {
+                        Id = Guid.NewGuid(),
+                        Name = name,
+                        Stat = stat.Stat,
+                        Value = stat.Value,
+                        Type = ItemStatRules.FlatType,
+                        CreatedAt = now,
+                        UpdatedAt = now,
+                    };
+                    modifiers.Add(name, modifier);
+                    context.Modifiers.Add(modifier);
+                }
+
+                item.Modifiers.Add(
+                    new ItemModifier
+                    {
+                        ItemId = item.Id,
+                        ModifierId = modifier.Id,
+                        Item = item,
+                        Modifier = modifier,
+                    }
+                );
+            }
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static string ModifierName(ItemStat stat) =>
+        $"{stat.Stat} {(stat.Value >= 0 ? "+" : "")}{stat.Value:0.##}";
+
+    private static bool TryGetCategory(string label, out ItemCategory category)
+    {
+        try
+        {
+            category = label.ToItemCategory();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            category = default;
+            return false;
+        }
     }
 
     private static async Task SeedChestLootDataAsync(

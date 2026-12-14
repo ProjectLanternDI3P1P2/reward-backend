@@ -1,4 +1,5 @@
 using MediatR;
+using Reward.Application.Messaging;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
 using Reward.Domain.Exceptions;
@@ -95,6 +96,18 @@ public sealed class ConsumeConsumableCommandHandler(IInventoryRepository reposit
         }
 
         repository.AddConsumableUse(consumableUse);
+
+        // Committed with the consumption record (transactional outbox). Replays with the
+        // same idempotency key returned above, so the use is published exactly once.
+        repository.AddOutboxMessage(
+            InventoryOutboxMessages.CreateItemConsumed(
+                request.HeroId,
+                itemInstance,
+                request.IdempotencyKey,
+                remainingQuantity,
+                now
+            )
+        );
         return new ConsumeConsumableResult(itemInstance.Id, remainingQuantity, false);
     }
 }
