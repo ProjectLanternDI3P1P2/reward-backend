@@ -9,6 +9,7 @@ public enum CombatModifierStat
 
 public enum CombatModifierType
 {
+    Unspecified = 0,
     Flat = 1,
     Percent = 2,
 }

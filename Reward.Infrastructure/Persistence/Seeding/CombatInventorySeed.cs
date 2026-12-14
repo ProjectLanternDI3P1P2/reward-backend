@@ -18,13 +18,59 @@ public static class CombatInventorySeed
     public static readonly Guid WeaponItemId = Guid.Parse("cb000000-0000-4000-8000-000000000005");
     public static readonly Guid PotionItemId = Guid.Parse("cb000000-0000-4000-8000-000000000006");
 
+    public static readonly Guid HealthPotionInstanceId = Guid.Parse(
+        "cb000000-0000-4000-8000-000000000021"
+    );
+    public static readonly Guid StrengthVialInstanceId = Guid.Parse(
+        "cb000000-0000-4000-8000-000000000022"
+    );
+
     public static async Task SeedAsync(RewardDbContext context, CancellationToken cancellationToken)
     {
-        if (await context.Inventories.AnyAsync(x => x.HeroId == HeroId, cancellationToken))
+        if (!await context.Inventories.AnyAsync(x => x.HeroId == HeroId, cancellationToken))
         {
-            return;
+            await SeedHeroAsync(context, cancellationToken);
         }
 
+        Guid inventoryId = await context
+            .Inventories.Where(x => x.HeroId == HeroId)
+            .Select(x => x.Id)
+            .SingleAsync(cancellationToken);
+        (Guid InstanceId, Guid ItemId, int Quantity)[] stacks =
+        [
+            (HealthPotionInstanceId, ConsumableCatalogueSeed.HealthPotionId, 2),
+            (StrengthVialInstanceId, ConsumableCatalogueSeed.StrengthVialId, 1),
+        ];
+        Guid[] ids = stacks.Select(stack => stack.InstanceId).ToArray();
+        List<Guid> existing = await context
+            .ItemInstances.Where(x => ids.Contains(x.Id))
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        foreach (var stack in stacks.Where(stack => !existing.Contains(stack.InstanceId)))
+        {
+            context.ItemInstances.Add(
+                new ItemInstance
+                {
+                    Id = stack.InstanceId,
+                    InventoryId = inventoryId,
+                    ItemId = stack.ItemId,
+                    Quantity = stack.Quantity,
+                    Status = ItemInstanceStatus.Available,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                }
+            );
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static async Task SeedHeroAsync(
+        RewardDbContext context,
+        CancellationToken cancellationToken
+    )
+    {
         DateTimeOffset now = DateTimeOffset.UtcNow;
         string common = ItemRarity.Common.ToString();
         string weaponCode = ItemCategory.Weapon.ToCode();

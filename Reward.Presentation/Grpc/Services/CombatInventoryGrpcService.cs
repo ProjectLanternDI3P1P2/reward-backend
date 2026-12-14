@@ -4,6 +4,8 @@ using MediatR;
 using Reward.Application.Features.InventoryUseCase.CombatInventory;
 using Reward.Contracts.V1;
 using Reward.Domain.Enums;
+using DomainEffectCode = Reward.Domain.Enums.ConsumableEffectCode;
+using EffectCode = Reward.Contracts.V1.ConsumableEffectCode;
 
 namespace Reward.Presentation.Grpc.Services;
 
@@ -45,16 +47,7 @@ public sealed class CombatInventoryGrpcService(ISender sender)
             reply.ActiveWeapon = activeWeapon;
         }
 
-        reply.Consumables.AddRange(
-            inventory.Consumables.Select(item => new CombatConsumable
-            {
-                RunItemId = item.RunItemId.ToString(),
-                ItemId = item.ItemId.ToString(),
-                Name = item.Name,
-                Category = item.Category,
-                Quantity = item.Quantity,
-            })
-        );
+        reply.Consumables.AddRange(inventory.Consumables.Select(MapConsumable));
         reply.EquipmentModifiers.AddRange(
             inventory.EquipmentModifiers.Select(MapEquipmentModifier)
         );
@@ -105,6 +98,37 @@ public sealed class CombatInventoryGrpcService(ISender sender)
         return modifier;
     }
 
+    private static CombatConsumable MapConsumable(CombatConsumableView item)
+    {
+        var consumable = new CombatConsumable
+        {
+            RunItemId = item.RunItemId.ToString(),
+            ItemId = item.ItemId.ToString(),
+            Name = item.Name,
+            Category = item.Category,
+            Quantity = item.Quantity,
+        };
+        consumable.Effects.AddRange(
+            item.Effects.Select(effect => new ConsumableEffect
+            {
+                EffectCode = effect.EffectCode switch
+                {
+                    DomainEffectCode.RestoreHp => EffectCode.ConsumableEffectRestoreHp,
+                    DomainEffectCode.RestoreMana => EffectCode.ConsumableEffectRestoreMana,
+                    DomainEffectCode.RegenHp => EffectCode.ConsumableEffectRegenHp,
+                    DomainEffectCode.BuffAttack => EffectCode.ConsumableEffectBuffAttack,
+                    DomainEffectCode.BuffDefense => EffectCode.ConsumableEffectBuffDefense,
+                    DomainEffectCode.CurePoison => EffectCode.ConsumableEffectCurePoison,
+                    _ => throw new ArgumentOutOfRangeException(nameof(effect)),
+                },
+                ValueType = MapModifierType(effect.ValueType),
+                Value = (double)effect.Value,
+                DurationTurns = effect.DurationTurns,
+            })
+        );
+        return consumable;
+    }
+
     private static WeaponModifier MapModifier(CombatModifierView modifier) =>
         new()
         {
@@ -115,12 +139,16 @@ public sealed class CombatInventoryGrpcService(ISender sender)
                 CombatModifierStat.Speed => ModifierStat.Speed,
                 _ => throw new ArgumentOutOfRangeException(nameof(modifier)),
             },
-            Type = modifier.Type switch
-            {
-                CombatModifierType.Flat => ModifierType.Flat,
-                CombatModifierType.Percent => ModifierType.Percent,
-                _ => throw new ArgumentOutOfRangeException(nameof(modifier)),
-            },
+            Type = MapModifierType(modifier.Type),
             Value = (double)modifier.Value,
+        };
+
+    private static ModifierType MapModifierType(CombatModifierType type) =>
+        type switch
+        {
+            CombatModifierType.Unspecified => ModifierType.Unspecified,
+            CombatModifierType.Flat => ModifierType.Flat,
+            CombatModifierType.Percent => ModifierType.Percent,
+            _ => throw new ArgumentOutOfRangeException(nameof(type)),
         };
 }

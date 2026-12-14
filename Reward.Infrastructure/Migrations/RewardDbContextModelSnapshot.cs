@@ -419,6 +419,44 @@ namespace Reward.Infrastructure.Migrations
                     b.ToTable("item_class_tag", (string)null);
                 });
 
+            modelBuilder.Entity("Reward.Domain.Entities.ItemEffect", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("DurationTurns")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_turns");
+
+                    b.Property<int>("EffectCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("effect_code");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("value");
+
+                    b.Property<int>("ValueType")
+                        .HasColumnType("integer")
+                        .HasColumnName("value_type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.ToTable("item_effect", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_item_effect_valid", "(effect_code IN (1, 2) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns = 0)\nOR (effect_code IN (3, 4, 5) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns > 0)\nOR (effect_code = 6 AND value_type = 0 AND value = 0 AND duration_turns = 0)");
+                        });
+                });
+
             modelBuilder.Entity("Reward.Domain.Entities.ItemInstance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1624,6 +1662,15 @@ namespace Reward.Infrastructure.Migrations
                     b.Navigation("Item");
                 });
 
+            modelBuilder.Entity("Reward.Domain.Entities.ItemEffect", b =>
+                {
+                    b.HasOne("Reward.Domain.Entities.Item", null)
+                        .WithMany("Effects")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Reward.Domain.Entities.ItemInstance", b =>
                 {
                     b.HasOne("Reward.Domain.Entities.Inventory", "Inventory")
@@ -1981,6 +2028,8 @@ namespace Reward.Infrastructure.Migrations
             modelBuilder.Entity("Reward.Domain.Entities.Item", b =>
                 {
                     b.Navigation("ClassTags");
+
+                    b.Navigation("Effects");
 
                     b.Navigation("Instances");
 

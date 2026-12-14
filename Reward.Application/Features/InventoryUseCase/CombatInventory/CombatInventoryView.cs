@@ -24,7 +24,15 @@ public sealed record CombatConsumableView(
     Guid ItemId,
     string Name,
     string Category,
-    int Quantity
+    int Quantity,
+    IReadOnlyList<ConsumableEffectView> Effects
+);
+
+public sealed record ConsumableEffectView(
+    ConsumableEffectCode EffectCode,
+    CombatModifierType ValueType,
+    decimal Value,
+    int DurationTurns
 );
 
 public sealed record CombatEquipmentModifierView(

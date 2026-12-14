@@ -49,17 +49,18 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
             );
         snapshot.EquipmentModifiers.Should().BeEmpty();
         snapshot.CapturedAt.Should().NotBeNull();
-        snapshot.Consumables.Should().ContainSingle().Which.Quantity.Should().Be(2);
+        snapshot.Consumables.Should().HaveCount(3);
+        TrainingPotion(snapshot).Quantity.Should().Be(2);
         snapshots
             .Should()
             .OnlyContain(value =>
-                value.Consumables[0].RunItemId == snapshot.Consumables[0].RunItemId
+                TrainingPotion(value).RunItemId == TrainingPotion(snapshot).RunItemId
             );
 
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
         RewardDbContext db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
         (await db.RunInventorySessions.CountAsync(CancellationToken)).Should().Be(1);
-        (await db.ItemSnapshots.CountAsync(CancellationToken)).Should().Be(2);
+        (await db.ItemSnapshots.CountAsync(CancellationToken)).Should().Be(4);
         (await db.EquipmentSnapshots.CountAsync(CancellationToken)).Should().Be(1);
     }
 
@@ -110,7 +111,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     {
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
-        string runItemId = (await SnapshotAsync(client)).Consumables.Single().RunItemId;
+        string runItemId = TrainingPotion(await SnapshotAsync(client)).RunItemId;
         var first = ConsumeRequest(runItemId, "first");
         var second = ConsumeRequest(runItemId, "second");
 
@@ -127,7 +128,9 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
             () => ConsumeAsync(client, ConsumeRequest(runItemId, "third")),
             StatusCode.FailedPrecondition
         );
-        (await SnapshotAsync(client)).Consumables.Should().BeEmpty();
+        (await SnapshotAsync(client))
+            .Consumables.Should()
+            .NotContain(item => item.RunItemId == runItemId);
 
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
         RewardDbContext db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
@@ -145,7 +148,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
         var original = ConsumeRequest(
-            (await SnapshotAsync(client)).Consumables.Single().RunItemId,
+            TrainingPotion(await SnapshotAsync(client)).RunItemId,
             "shared"
         );
         await ConsumeAsync(client, original);
@@ -161,13 +164,13 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
         );
 
         var wrongKey = wrongItem.Clone();
-        wrongKey.RunItemId = otherSnapshot.Consumables.Single().RunItemId;
+        wrongKey.RunItemId = TrainingPotion(otherSnapshot).RunItemId;
         wrongKey.IdempotencyKey = original.IdempotencyKey;
         await AssertStatusAsync(
             () => ConsumeAsync(client, wrongKey),
             StatusCode.FailedPrecondition
         );
-        (await SnapshotAsync(client, runId: otherRun)).Consumables.Single().Quantity.Should().Be(2);
+        TrainingPotion(await SnapshotAsync(client, runId: otherRun)).Quantity.Should().Be(2);
     }
 
     [Fact]
@@ -175,7 +178,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     {
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
-        string runItemId = (await SnapshotAsync(client)).Consumables.Single().RunItemId;
+        string runItemId = TrainingPotion(await SnapshotAsync(client)).RunItemId;
 
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
         RewardDbContext db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
@@ -187,11 +190,131 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
         await db.SaveChangesAsync(CancellationToken);
 
         var snapshot = await SnapshotAsync(client);
-        snapshot.Consumables.Single().RunItemId.Should().Be(runItemId);
+        TrainingPotion(snapshot).RunItemId.Should().Be(runItemId);
         (await ConsumeAsync(client, ConsumeRequest(runItemId, "detached")))
             .RemainingQuantity.Should()
             .Be(1);
     }
+
+    [Fact]
+    public async Task GetSnapshot_ReportsAllCatalogueEffectsOnInitialAndSubsequentReads()
+    {
+        await SeedAsync();
+        await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
+        RewardDbContext db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        Guid inventoryId = await db
+            .Inventories.Where(item => item.HeroId == CombatInventorySeed.HeroId)
+            .Select(item => item.Id)
+            .SingleAsync(CancellationToken);
+        Guid[] additionalItems =
+        [
+            ConsumableCatalogueSeed.ManaPotionId,
+            ConsumableCatalogueSeed.RegenerationPotionId,
+            ConsumableCatalogueSeed.ProtectionVialId,
+            ConsumableCatalogueSeed.AntidoteId,
+        ];
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        db.ItemInstances.AddRange(
+            additionalItems.Select(itemId => new Reward.Domain.Entities.ItemInstance
+            {
+                Id = Guid.NewGuid(),
+                InventoryId = inventoryId,
+                ItemId = itemId,
+                Quantity = 1,
+                Status = Reward.Domain.Enums.ItemInstanceStatus.Available,
+                CreatedAt = now,
+                UpdatedAt = now,
+            })
+        );
+        await db.SaveChangesAsync(CancellationToken);
+
+        var client = Fixture.CreateCombatClient();
+        var first = await SnapshotAsync(client);
+        var second = await SnapshotAsync(client);
+
+        foreach (CombatInventorySnapshot snapshot in new[] { first, second })
+        {
+            AssertEffect(
+                snapshot,
+                ConsumableCatalogueSeed.HealthPotionId,
+                ConsumableEffectCode.ConsumableEffectRestoreHp,
+                ModifierType.Percent,
+                25,
+                0
+            );
+            AssertEffect(
+                snapshot,
+                ConsumableCatalogueSeed.ManaPotionId,
+                ConsumableEffectCode.ConsumableEffectRestoreMana,
+                ModifierType.Percent,
+                25,
+                0
+            );
+            AssertEffect(
+                snapshot,
+                ConsumableCatalogueSeed.RegenerationPotionId,
+                ConsumableEffectCode.ConsumableEffectRegenHp,
+                ModifierType.Percent,
+                10,
+                3
+            );
+            AssertEffect(
+                snapshot,
+                ConsumableCatalogueSeed.StrengthVialId,
+                ConsumableEffectCode.ConsumableEffectBuffAttack,
+                ModifierType.Percent,
+                20,
+                3
+            );
+            AssertEffect(
+                snapshot,
+                ConsumableCatalogueSeed.ProtectionVialId,
+                ConsumableEffectCode.ConsumableEffectBuffDefense,
+                ModifierType.Percent,
+                20,
+                3
+            );
+            AssertEffect(
+                snapshot,
+                ConsumableCatalogueSeed.AntidoteId,
+                ConsumableEffectCode.ConsumableEffectCurePoison,
+                ModifierType.Unspecified,
+                0,
+                0
+            );
+            TrainingPotion(snapshot).Effects.Should().BeEmpty();
+        }
+    }
+
+    private static void AssertEffect(
+        CombatInventorySnapshot snapshot,
+        Guid itemId,
+        ConsumableEffectCode code,
+        ModifierType type,
+        double value,
+        int durationTurns
+    )
+    {
+        snapshot
+            .Consumables.Single(item => item.ItemId == itemId.ToString())
+            .Effects.Should()
+            .ContainSingle()
+            .Which.Should()
+            .Be(
+                new ConsumableEffect
+                {
+                    EffectCode = code,
+                    ValueType = type,
+                    Value = value,
+                    DurationTurns = durationTurns,
+                }
+            );
+    }
+
+    private static CombatConsumable TrainingPotion(CombatInventorySnapshot snapshot) =>
+        snapshot.Consumables.Single(item =>
+            item.ItemId == CombatInventorySeed.PotionItemId.ToString()
+        );
 
     private async Task SeedAsync()
     {

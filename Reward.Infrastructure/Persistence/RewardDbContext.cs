@@ -8,6 +8,7 @@ public class RewardDbContext(DbContextOptions<RewardDbContext> options) : DbCont
 {
     public DbSet<Placeholder> Placeholders => Set<Placeholder>();
     public DbSet<Inventory> Inventories => Set<Inventory>();
+    public DbSet<ItemEffect> ItemEffects => Set<ItemEffect>();
     public DbSet<Item> Items => Set<Item>();
     public DbSet<ItemInstance> ItemInstances => Set<ItemInstance>();
     public DbSet<RunConsumableUse> RunConsumableUses => Set<RunConsumableUse>();

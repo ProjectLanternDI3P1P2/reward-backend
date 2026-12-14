@@ -17,8 +17,25 @@ Le client Player actuel v?rifie la participation ? partir d?un identifiant utili
 | H?ros | `cb000000-0000-4000-8000-000000000001` |
 | Run ? transmettre au premier appel | `cb000000-0000-4000-8000-000000000002` |
 | Instance de l?arme | `cb000000-0000-4000-8000-000000000003` |
-| Instance permanente de la potion | `cb000000-0000-4000-8000-000000000004` |
+| Instance permanente de la Training potion | `cb000000-0000-4000-8000-000000000004` |
 | Arme catalogue | `cb000000-0000-4000-8000-000000000005` |
-| Potion catalogue | `cb000000-0000-4000-8000-000000000006` |
+| Training potion au catalogue | `cb000000-0000-4000-8000-000000000006` |
 
-L?arme de la fixture poss?de 20 d?g?ts bruts, +3 ATTACK FLAT et +10 % ATTACK PERCENT. La potion poss?de deux unit?s. Le premier snapshot cr?e leurs ?tats de run et retourne l?UUID de pile ? utiliser pour la consommation.
+L?arme de la fixture poss?de 20 d?g?ts bruts, +3 ATTACK FLAT et +10 % ATTACK PERCENT. La potion poss?de deux unit?s. La fixture conserve cette potion sans effet pour v?rifier le cas d?une liste vide. Elle comprend aussi deux Health potions (instance `cb000000-0000-4000-8000-000000000021`) et une Strength vial (instance `cb000000-0000-4000-8000-000000000022`). Le premier snapshot cr?e leurs ?tats de run et retourne l?UUID de pile ? utiliser pour la consommation. Pour voir les nouvelles piles dans une base de d?veloppement o? la fixture a d?j? ouvert son run, transmettre un nouveau `run_id`.
+
+## Effets des consommables
+
+Le snapshot renvoie `effects` sur chaque consommable. La liste est vide pour les objets sans effet configur?. Rewards d?crit les effets du catalogue et Combat applique les r?gles. `FLAT` exprime une quantit? fixe. `PERCENT` utilise les points de pourcentage (25 = 25 %). Pour `RESTORE_HP`, `RESTORE_MANA` et `REGEN_HP`, le pourcentage porte sur les PV ou le mana **maximum**. Un effet dure `duration_turns` tours. Z?ro indique un effet imm?diat. La r?g?n?ration applique la valeur indiqu?e **? chaque tour**. L?antidote utilise `UNSPECIFIED` et une valeur de z?ro.
+
+Les noms suivent l?anglais du catalogue de d?veloppement.
+
+| UUID catalogue | Nom | Cat?gorie | Raret? | Effet | Valeur | Tours | Poids dans sa raret? |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `cb000000-0000-4000-8000-000000000011` | Health potion | POTION | Common | RESTORE_HP | PERCENT 25 | 0 | 4 |
+| `cb000000-0000-4000-8000-000000000012` | Mana potion | POTION | Common | RESTORE_MANA | PERCENT 25 | 0 | 4 |
+| `cb000000-0000-4000-8000-000000000013` | Regeneration potion | POTION | Uncommon | REGEN_HP | PERCENT 10 | 3 | 2 |
+| `cb000000-0000-4000-8000-000000000014` | Strength vial | VIAL | Uncommon | BUFF_ATTACK | PERCENT 20 | 3 | 1 |
+| `cb000000-0000-4000-8000-000000000015` | Protection vial | VIAL | Rare | BUFF_DEFENSE | PERCENT 20 | 3 | 1 |
+| `cb000000-0000-4000-8000-000000000016` | Antidote | POTION | Common | CURE_POISON | UNSPECIFIED 0 | 0 | 3 |
+
+Le seed de d?veloppement ajoute les six entr?es aux coffres (?tages 1 ? 4, difficult?s NORMAL et HARD) et aux tables MONSTER et BOSS. Pour `GrantEnemyLoot`, utiliser la table MONSTER `cb000000-0000-4000-8000-000000000031` ou BOSS `cb000000-0000-4000-8000-000000000032`. Le tirage suppl?mentaire garanti du boss continue ? s?lectionner un ?quipement de raret? Rare ou sup?rieure. Les effets rejoignent le snapshot d?s lors que la pile fait partie de l?inventaire du run. Les commandes existantes d?attribution cr?ditent l?inventaire permanent. Les gains survenus apr?s l?ouverture d?un run n?cessitent un flux d?di? pour rejoindre une session d?j? ouverte.

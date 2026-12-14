@@ -66,6 +66,28 @@ message CombatEquipmentModifier {
   WeaponModifier modifier = 4;
 }
 
+enum ConsumableEffectCode {
+  CONSUMABLE_EFFECT_UNSPECIFIED = 0;
+  CONSUMABLE_EFFECT_RESTORE_HP = 1;
+  CONSUMABLE_EFFECT_RESTORE_MANA = 2;
+  CONSUMABLE_EFFECT_REGEN_HP = 3;
+  CONSUMABLE_EFFECT_BUFF_ATTACK = 4;
+  CONSUMABLE_EFFECT_BUFF_DEFENSE = 5;
+  CONSUMABLE_EFFECT_CURE_POISON = 6;
+}
+
+// Rewards describes the effect. Combat applies it and owns its resolution rules.
+message ConsumableEffect {
+  ConsumableEffectCode effect_code = 1;
+  // CURE_POISON uses UNSPECIFIED and a value of zero.
+  ModifierType value_type = 2;
+  // PERCENT is in percentage points: 25 means 25%. RESTORE and REGEN use maximum HP or mana.
+  // REGEN_HP applies this value each turn for duration_turns turns.
+  double value = 3;
+  // Zero means the effect is immediate.
+  int32 duration_turns = 4;
+}
+
 message CombatConsumable {
   // Pass this UUID to ConsumeCombatConsumable to decrement this run stack.
   string run_item_id = 1;
@@ -73,6 +95,8 @@ message CombatConsumable {
   string name = 3;
   string category = 4;
   int32 quantity = 5;
+  // Empty when the catalogue item has no configured effects.
+  repeated ConsumableEffect effects = 6;
 }
 
 message ConsumeCombatConsumableRequest {

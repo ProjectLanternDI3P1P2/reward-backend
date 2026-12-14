@@ -16,5 +16,6 @@ public sealed class Item
     public Rarity Rarity { get; set; } = null!;
     public ICollection<ItemInstance> Instances { get; set; } = new List<ItemInstance>();
     public ICollection<ItemClassTag> ClassTags { get; set; } = new List<ItemClassTag>();
+    public ICollection<ItemEffect> Effects { get; set; } = new List<ItemEffect>();
     public ICollection<ItemModifier> Modifiers { get; set; } = new List<ItemModifier>();
 }

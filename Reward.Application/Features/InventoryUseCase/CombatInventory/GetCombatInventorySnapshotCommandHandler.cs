@@ -72,7 +72,16 @@ public sealed class GetCombatInventorySnapshotCommandHandler(
                     item.ItemId,
                     item.Item.Name,
                     item.Item.Category.Label,
-                    item.Quantity
+                    item.Quantity,
+                    item.Item.Effects.OrderBy(effect => effect.EffectCode)
+                        .ThenBy(effect => effect.Id)
+                        .Select(effect => new ConsumableEffectView(
+                            effect.EffectCode,
+                            effect.ValueType,
+                            effect.Value,
+                            effect.DurationTurns
+                        ))
+                        .ToList()
                 ))
                 .ToList(),
             session
