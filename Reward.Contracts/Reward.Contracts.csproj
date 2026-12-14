@@ -27,6 +27,7 @@
   <ItemGroup>
     <Protobuf Include="Protos\reward_chest_loot_v1.proto" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_enemy_loot_v1.proto" GrpcServices="Both" />
+    <Protobuf Include="Protos\reward_combat_v1.proto" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_inventory_v1.proto" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_placeholder_v1.proto" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_player_v1.proto" GrpcServices="Both" />
@@ -34,6 +35,7 @@
     <!-- Consumers that use another language can retrieve the source contract from the package. -->
     <None Include="Protos/reward_chest_loot_v1.proto" Pack="true" PackagePath="proto" />
     <None Include="Protos/reward_enemy_loot_v1.proto" Pack="true" PackagePath="proto" />
+    <None Include="Protos/reward_combat_v1.proto" Pack="true" PackagePath="proto" />
     <None Include="Protos/reward_inventory_v1.proto" Pack="true" PackagePath="proto" />
     <None Include="Protos/reward_placeholder_v1.proto" Pack="true" PackagePath="proto" />
     <None Include="Protos/reward_player_v1.proto" Pack="true" PackagePath="proto" />

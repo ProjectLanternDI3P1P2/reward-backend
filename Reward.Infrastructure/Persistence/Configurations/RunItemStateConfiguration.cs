@@ -21,7 +21,7 @@ public sealed class RunItemStateConfiguration : IEntityTypeConfiguration<RunItem
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
         builder
             .HasOne(x => x.RunInventorySession)
-            .WithMany()
+            .WithMany(x => x.ItemStates)
             .HasForeignKey(x => x.RunInventorySessionId)
             .OnDelete(DeleteBehavior.Cascade);
         builder
@@ -33,6 +33,6 @@ public sealed class RunItemStateConfiguration : IEntityTypeConfiguration<RunItem
             .HasOne(x => x.ItemInstance)
             .WithMany()
             .HasForeignKey(x => x.ItemInstanceId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

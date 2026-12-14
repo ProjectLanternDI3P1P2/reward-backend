@@ -37,6 +37,8 @@ public static class DataSeeder
 
         // Seed marketplace listings independently so older development databases receive browsable listings.
         await SeedMarketplaceDataAsync(context, cancellationToken);
+
+        await CombatInventorySeed.SeedAsync(context, cancellationToken);
     }
 
     private static async Task SeedInventoryDataAsync(

@@ -273,8 +273,6 @@ namespace Reward.Infrastructure.Migrations
 
                     b.HasIndex("InventorySnapshotId");
 
-                    b.HasIndex("ItemInstanceId");
-
                     b.HasIndex("SlotId");
 
                     b.ToTable("equipment_snapshot", null, t =>
@@ -352,6 +350,12 @@ namespace Reward.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("BaseDamage")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("base_damage");
+
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
@@ -392,7 +396,10 @@ namespace Reward.Infrastructure.Migrations
 
                     b.HasIndex("RarityId");
 
-                    b.ToTable("item", (string)null);
+                    b.ToTable("item", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_item_base_damage", "base_damage >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Reward.Domain.Entities.ItemClassTag", b =>
@@ -506,8 +513,6 @@ namespace Reward.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("InventorySnapshotId");
-
-                    b.HasIndex("ItemInstanceId");
 
                     b.ToTable("item_snapshot", null, t =>
                         {
@@ -1145,6 +1150,39 @@ namespace Reward.Infrastructure.Migrations
                     b.ToTable("reward_source", (string)null);
                 });
 
+            modelBuilder.Entity("Reward.Domain.Entities.RunConsumableUse", b =>
+                {
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("RemainingQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("remaining_quantity");
+
+                    b.Property<Guid>("RunInventorySessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_inventory_session_id");
+
+                    b.Property<Guid>("RunItemStateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_item_state_id");
+
+                    b.HasKey("IdempotencyKey");
+
+                    b.HasIndex("RunInventorySessionId");
+
+                    b.ToTable("run_consumable_use", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_run_consumable_use_remaining_quantity", "remaining_quantity >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Reward.Domain.Entities.RunEquipmentState", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1521,15 +1559,9 @@ namespace Reward.Infrastructure.Migrations
             modelBuilder.Entity("Reward.Domain.Entities.EquipmentSnapshot", b =>
                 {
                     b.HasOne("Reward.Domain.Entities.InventorySnapshot", "InventorySnapshot")
-                        .WithMany()
+                        .WithMany("EquipmentSnapshots")
                         .HasForeignKey("InventorySnapshotId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Reward.Domain.Entities.ItemInstance", "ItemInstance")
-                        .WithMany()
-                        .HasForeignKey("ItemInstanceId")
-                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Reward.Domain.Entities.EquipmentSlot", "Slot")
@@ -1539,8 +1571,6 @@ namespace Reward.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("InventorySnapshot");
-
-                    b.Navigation("ItemInstance");
 
                     b.Navigation("Slot");
                 });
@@ -1640,15 +1670,7 @@ namespace Reward.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Reward.Domain.Entities.ItemInstance", "ItemInstance")
-                        .WithMany()
-                        .HasForeignKey("ItemInstanceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.Navigation("InventorySnapshot");
-
-                    b.Navigation("ItemInstance");
                 });
 
             modelBuilder.Entity("Reward.Domain.Entities.LootRarityRule", b =>
@@ -1800,10 +1822,19 @@ namespace Reward.Infrastructure.Migrations
                     b.Navigation("Reward");
                 });
 
+            modelBuilder.Entity("Reward.Domain.Entities.RunConsumableUse", b =>
+                {
+                    b.HasOne("Reward.Domain.Entities.RunInventorySession", null)
+                        .WithMany()
+                        .HasForeignKey("RunInventorySessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Reward.Domain.Entities.RunEquipmentState", b =>
                 {
                     b.HasOne("Reward.Domain.Entities.RunInventorySession", "RunInventorySession")
-                        .WithMany()
+                        .WithMany("EquipmentStates")
                         .HasForeignKey("RunInventorySessionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1849,10 +1880,10 @@ namespace Reward.Infrastructure.Migrations
                     b.HasOne("Reward.Domain.Entities.ItemInstance", "ItemInstance")
                         .WithMany()
                         .HasForeignKey("ItemInstanceId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Reward.Domain.Entities.RunInventorySession", "RunInventorySession")
-                        .WithMany()
+                        .WithMany("ItemStates")
                         .HasForeignKey("RunInventorySessionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1942,6 +1973,8 @@ namespace Reward.Infrastructure.Migrations
 
             modelBuilder.Entity("Reward.Domain.Entities.InventorySnapshot", b =>
                 {
+                    b.Navigation("EquipmentSnapshots");
+
                     b.Navigation("ItemSnapshots");
                 });
 
@@ -1982,6 +2015,13 @@ namespace Reward.Infrastructure.Migrations
             modelBuilder.Entity("Reward.Domain.Entities.Reward", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Reward.Domain.Entities.RunInventorySession", b =>
+                {
+                    b.Navigation("EquipmentStates");
+
+                    b.Navigation("ItemStates");
                 });
 #pragma warning restore 612, 618
         }

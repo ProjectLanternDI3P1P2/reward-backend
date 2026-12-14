@@ -8,6 +8,7 @@ public sealed class Item
     public string Name { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public int LevelRequired { get; set; }
+    public int BaseDamage { get; set; }
     public bool Stackable { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
