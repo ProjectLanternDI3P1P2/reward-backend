@@ -15,7 +15,6 @@ public static class ConsumableCatalogueSeed
     public static readonly Guid ProtectionVialId = Guid.Parse(
         "cb000000-0000-4000-8000-000000000015"
     );
-    public static readonly Guid AntidoteId = Guid.Parse("cb000000-0000-4000-8000-000000000016");
 
     private sealed record Definition(
         Guid Id,
@@ -85,17 +84,6 @@ public static class ConsumableCatalogueSeed
             20,
             3,
             1
-        ),
-        new(
-            AntidoteId,
-            "Antidote",
-            ItemCategory.Potion,
-            ItemRarity.Common,
-            ConsumableEffectCode.CurePoison,
-            CombatModifierType.Unspecified,
-            0,
-            0,
-            3
         ),
     ];
 

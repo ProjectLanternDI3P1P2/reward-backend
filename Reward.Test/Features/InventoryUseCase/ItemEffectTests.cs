@@ -10,8 +10,8 @@ public sealed class ItemEffectTests
     [InlineData(ConsumableEffectCode.RestoreHp, CombatModifierType.Flat, 25, 2)]
     [InlineData(ConsumableEffectCode.RegenHp, CombatModifierType.Percent, 10, 0)]
     [InlineData(ConsumableEffectCode.BuffDefense, CombatModifierType.Percent, -20, 3)]
-    [InlineData(ConsumableEffectCode.CurePoison, CombatModifierType.Flat, 0, 0)]
-    [InlineData((ConsumableEffectCode)99, CombatModifierType.Flat, 25, 0)]
+    [InlineData(ConsumableEffectCode.RestoreHp, (CombatModifierType)0, 25, 0)]
+    [InlineData((ConsumableEffectCode)6, CombatModifierType.Flat, 25, 0)]
     public void Constructor_RejectsInvalidEffect(
         ConsumableEffectCode code,
         CombatModifierType valueType,
@@ -24,7 +24,7 @@ public sealed class ItemEffectTests
     }
 
     [Fact]
-    public void Constructor_AcceptsFlatRestoreAndImmediateAntidote()
+    public void Constructor_AcceptsImmediateFlatRestore()
     {
         var restore = new ItemEffect(
             ConsumableEffectCode.RestoreHp,
@@ -34,15 +34,5 @@ public sealed class ItemEffectTests
         );
         restore.Value.Should().Be(3.5m);
         restore.DurationTurns.Should().Be(0);
-
-        var cure = new ItemEffect(
-            ConsumableEffectCode.CurePoison,
-            CombatModifierType.Unspecified,
-            0,
-            0
-        );
-        cure.ValueType.Should().Be(CombatModifierType.Unspecified);
-        cure.Value.Should().Be(0);
-        cure.DurationTurns.Should().Be(0);
     }
 }

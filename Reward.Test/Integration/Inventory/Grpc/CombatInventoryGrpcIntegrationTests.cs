@@ -211,7 +211,6 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
             ConsumableCatalogueSeed.ManaPotionId,
             ConsumableCatalogueSeed.RegenerationPotionId,
             ConsumableCatalogueSeed.ProtectionVialId,
-            ConsumableCatalogueSeed.AntidoteId,
         ];
         DateTimeOffset now = DateTimeOffset.UtcNow;
         db.ItemInstances.AddRange(
@@ -274,14 +273,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
                 20,
                 3
             );
-            AssertEffect(
-                snapshot,
-                ConsumableCatalogueSeed.AntidoteId,
-                ConsumableEffectCode.ConsumableEffectCurePoison,
-                ModifierType.Unspecified,
-                0,
-                0
-            );
+            snapshot.Consumables.Should().HaveCount(6);
             TrainingPotion(snapshot).Effects.Should().BeEmpty();
         }
     }

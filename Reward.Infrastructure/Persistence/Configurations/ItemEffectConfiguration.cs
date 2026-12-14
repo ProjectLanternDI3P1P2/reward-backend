@@ -16,7 +16,6 @@ public sealed class ItemEffectConfiguration : IEntityTypeConfiguration<ItemEffec
                     """
                     (effect_code IN (1, 2) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns = 0)
                     OR (effect_code IN (3, 4, 5) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns > 0)
-                    OR (effect_code = 6 AND value_type = 0 AND value = 0 AND duration_turns = 0)
                     """
                 )
         );

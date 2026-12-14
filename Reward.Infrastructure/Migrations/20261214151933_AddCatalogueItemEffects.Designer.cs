@@ -456,7 +456,7 @@ namespace Reward.Infrastructure.Migrations
 
                     b.ToTable("item_effect", null, t =>
                         {
-                            t.HasCheckConstraint("ck_item_effect_valid", "(effect_code IN (1, 2) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns = 0)\nOR (effect_code IN (3, 4, 5) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns > 0)\nOR (effect_code = 6 AND value_type = 0 AND value = 0 AND duration_turns = 0)");
+                            t.HasCheckConstraint("ck_item_effect_valid", "(effect_code IN (1, 2) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns = 0)\nOR (effect_code IN (3, 4, 5) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns > 0)");
                         });
                 });
 

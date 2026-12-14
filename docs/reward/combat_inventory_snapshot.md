@@ -25,7 +25,7 @@ L?arme de la fixture poss?de 20 d?g?ts bruts, +3 ATTACK FLAT et +10 % ATTACK PER
 
 ## Effets des consommables
 
-Le snapshot renvoie `effects` sur chaque consommable. La liste est vide pour les objets sans effet configur?. Rewards d?crit les effets du catalogue et Combat applique les r?gles. `FLAT` exprime une quantit? fixe. `PERCENT` utilise les points de pourcentage (25 = 25 %). Pour `RESTORE_HP`, `RESTORE_MANA` et `REGEN_HP`, le pourcentage porte sur les PV ou le mana **maximum**. Un effet dure `duration_turns` tours. Z?ro indique un effet imm?diat. La r?g?n?ration applique la valeur indiqu?e **? chaque tour**. L?antidote utilise `UNSPECIFIED` et une valeur de z?ro.
+Le snapshot renvoie `effects` sur chaque consommable. La liste est vide pour les objets sans effet configur?. Rewards d?crit les effets du catalogue et Combat applique les r?gles. `FLAT` exprime une quantit? fixe. `PERCENT` utilise les points de pourcentage (25 = 25 %). Pour `RESTORE_HP`, `RESTORE_MANA` et `REGEN_HP`, le pourcentage porte sur les PV ou le mana **maximum**. Un effet dure `duration_turns` tours. Z?ro indique un effet imm?diat. La r?g?n?ration applique la valeur indiqu?e **? chaque tour**.
 
 Les noms suivent l?anglais du catalogue de d?veloppement.
 
@@ -36,6 +36,5 @@ Les noms suivent l?anglais du catalogue de d?veloppement.
 | `cb000000-0000-4000-8000-000000000013` | Regeneration potion | POTION | Uncommon | REGEN_HP | PERCENT 10 | 3 | 2 |
 | `cb000000-0000-4000-8000-000000000014` | Strength vial | VIAL | Uncommon | BUFF_ATTACK | PERCENT 20 | 3 | 1 |
 | `cb000000-0000-4000-8000-000000000015` | Protection vial | VIAL | Rare | BUFF_DEFENSE | PERCENT 20 | 3 | 1 |
-| `cb000000-0000-4000-8000-000000000016` | Antidote | POTION | Common | CURE_POISON | UNSPECIFIED 0 | 0 | 3 |
 
-Le seed de d?veloppement ajoute les six entr?es aux coffres (?tages 1 ? 4, difficult?s NORMAL et HARD) et aux tables MONSTER et BOSS. Pour `GrantEnemyLoot`, utiliser la table MONSTER `cb000000-0000-4000-8000-000000000031` ou BOSS `cb000000-0000-4000-8000-000000000032`. Le tirage suppl?mentaire garanti du boss continue ? s?lectionner un ?quipement de raret? Rare ou sup?rieure. Les effets rejoignent le snapshot d?s lors que la pile fait partie de l?inventaire du run. Les commandes existantes d?attribution cr?ditent l?inventaire permanent. Les gains survenus apr?s l?ouverture d?un run n?cessitent un flux d?di? pour rejoindre une session d?j? ouverte.
+Le seed de d?veloppement ajoute les cinq entr?es aux coffres (?tages 1 ? 4, difficult?s NORMAL et HARD) et aux tables MONSTER et BOSS. Pour `GrantEnemyLoot`, utiliser la table MONSTER `cb000000-0000-4000-8000-000000000031` ou BOSS `cb000000-0000-4000-8000-000000000032`. Le tirage suppl?mentaire garanti du boss continue ? s?lectionner un ?quipement de raret? Rare ou sup?rieure. Les effets rejoignent le snapshot d?s lors que la pile fait partie de l?inventaire du run. Les commandes existantes d?attribution cr?ditent l?inventaire permanent. Les gains survenus apr?s l?ouverture d?un run n?cessitent un flux d?di? pour rejoindre une session d?j? ouverte.

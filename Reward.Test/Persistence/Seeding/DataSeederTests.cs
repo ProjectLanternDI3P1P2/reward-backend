@@ -106,7 +106,6 @@ public sealed class DataSeederTests
             ConsumableCatalogueSeed.RegenerationPotionId,
             ConsumableCatalogueSeed.StrengthVialId,
             ConsumableCatalogueSeed.ProtectionVialId,
-            ConsumableCatalogueSeed.AntidoteId,
         ];
         List<ItemEffect> effects = await context.ItemEffects.ToListAsync(token);
         effects.Select(effect => effect.ItemId).Should().BeEquivalentTo(expectedIds);

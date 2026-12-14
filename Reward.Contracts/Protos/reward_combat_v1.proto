@@ -73,13 +73,12 @@ enum ConsumableEffectCode {
   CONSUMABLE_EFFECT_REGEN_HP = 3;
   CONSUMABLE_EFFECT_BUFF_ATTACK = 4;
   CONSUMABLE_EFFECT_BUFF_DEFENSE = 5;
-  CONSUMABLE_EFFECT_CURE_POISON = 6;
 }
 
 // Rewards describes the effect. Combat applies it and owns its resolution rules.
 message ConsumableEffect {
   ConsumableEffectCode effect_code = 1;
-  // CURE_POISON uses UNSPECIFIED and a value of zero.
+  // FLAT and PERCENT are the valid value types for an effect.
   ModifierType value_type = 2;
   // PERCENT is in percentage points: 25 means 25%. RESTORE and REGEN use maximum HP or mana.
   // REGEN_HP applies this value each turn for duration_turns turns.

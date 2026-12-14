@@ -118,7 +118,6 @@ public sealed class CombatInventoryGrpcService(ISender sender)
                     DomainEffectCode.RegenHp => EffectCode.ConsumableEffectRegenHp,
                     DomainEffectCode.BuffAttack => EffectCode.ConsumableEffectBuffAttack,
                     DomainEffectCode.BuffDefense => EffectCode.ConsumableEffectBuffDefense,
-                    DomainEffectCode.CurePoison => EffectCode.ConsumableEffectCurePoison,
                     _ => throw new ArgumentOutOfRangeException(nameof(effect)),
                 },
                 ValueType = MapModifierType(effect.ValueType),
@@ -146,7 +145,6 @@ public sealed class CombatInventoryGrpcService(ISender sender)
     private static ModifierType MapModifierType(CombatModifierType type) =>
         type switch
         {
-            CombatModifierType.Unspecified => ModifierType.Unspecified,
             CombatModifierType.Flat => ModifierType.Flat,
             CombatModifierType.Percent => ModifierType.Percent,
             _ => throw new ArgumentOutOfRangeException(nameof(type)),

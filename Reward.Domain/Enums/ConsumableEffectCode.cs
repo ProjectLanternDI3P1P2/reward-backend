@@ -7,5 +7,4 @@ public enum ConsumableEffectCode
     RegenHp = 3,
     BuffAttack = 4,
     BuffDefense = 5,
-    CurePoison = 6,
 }

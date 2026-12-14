@@ -22,9 +22,6 @@ public sealed class ItemEffect
             ConsumableEffectCode.RegenHp
             or ConsumableEffectCode.BuffAttack
             or ConsumableEffectCode.BuffDefense => hasMagnitude && durationTurns > 0,
-            ConsumableEffectCode.CurePoison => valueType == CombatModifierType.Unspecified
-                && value == 0
-                && durationTurns == 0,
             _ => false,
         };
         if (!valid)
