@@ -34,6 +34,32 @@ les acquittements manuels après traitement et dédupliquer les messages. La pol
 locale des files quorum limite les redélivrances à 5, puis dead-letter ; les messages
 expirent après 7 jours. La DLQ conserve les messages sans expiration automatique.
 
+### XP de combat
+
+Le processus de calcul et d’envoi de l’XP utilise la connexion RabbitMQ commune
+et son propre interrupteur `RabbitMq__ConsumeCombatXp` (désactivé par défaut).
+Le réglage `RabbitMq__Enabled` des objets peut rester désactivé.
+
+1. Publier `Dungeon.Contracts` 9.0.0 pour la compilation de Reward puis
+   `Reward.Contracts` 6.0.0 pour Progression. Ces versions de packages
+   conservent les clés de routage en v1.
+2. Appliquer la migration `AddCombatXpRoll`. Provisionner dans le même vhost
+   les deux routes durables ci-dessous avant d’activer les producteurs.
+3. Donner au compte Reward le droit de lire sa file et d’écrire dans
+   `rewards.progression`. Activer `RabbitMq__ConsumeCombatXp=true`.
+
+| Flux | Exchange | Clé | Configuration Reward |
+| --- | --- | --- | --- |
+| Entrée de Dungeon | `dungeon.progression` | `dungeon.combat-resolved.v1` | `RabbitMq__CombatResolvedQueueName=reward.combat-resolved` |
+| Sortie vers Progression | `rewards.progression` | `rewards.combat-xp.v1` | `RabbitMq__CombatXpExchangeName=rewards.progression` |
+
+Chaque corps est un Protobuf direct. Le champ `message_id` correspond à la
+propriété AMQP du même nom. Les messages invalides sont rejetés sans remise en
+file. Les victoires sont acquittées après la transaction PostgreSQL. Une ligne
+`combat_xp_roll` dont `published_at_utc` reste nul attend la confirmation du
+broker. Vérifier la file de destination et ses liaisons en cas de retard.
+Le redémarrage du processus reprend automatiquement ces envois.
+
 ## Autres paramètres fournis par Compose
 
 - `ConnectionStrings__DefaultConnection` : uniquement la base de ce service.

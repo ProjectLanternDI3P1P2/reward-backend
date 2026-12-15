@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
   pull-requests: read
 
 jobs:
@@ -91,6 +92,7 @@ jobs:
       - name: Build, test and analyse
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          NuGetPackageSourceCredentials_github: "Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic"
           REWARD_TEST_DATABASE_CONNECTION: Host=localhost;Port=5432;Database=reward_test;Username=reward
           REWARD_TEST_RABBITMQ_CONNECTION: amqp://reward:reward@localhost:5672/
         run: |
