@@ -41,6 +41,10 @@ public static class EnumCodeExtensions
         };
 
     public static ItemCategory ToItemCategory(this string code) =>
+        code.TryToItemCategory()
+        ?? throw new InvalidOperationException($"Unknown item category '{code}'.");
+
+    public static ItemCategory? TryToItemCategory(this string code) =>
         code.ToUpperInvariant() switch
         {
             "WEAPON" => ItemCategory.Weapon,
@@ -52,7 +56,7 @@ public static class EnumCodeExtensions
             "AMULET" => ItemCategory.Amulet,
             "POTION" => ItemCategory.Potion,
             "VIAL" => ItemCategory.Vial,
-            _ => throw new InvalidOperationException($"Unknown item category '{code}'."),
+            _ => null,
         };
 
     public static RewardDistribution ToRewardDistribution(this string code) =>
@@ -63,6 +67,52 @@ public static class EnumCodeExtensions
             "SHARED_PER_PARTICIPANT" => RewardDistribution.SharedPerParticipant,
             _ => throw new InvalidOperationException($"Unknown reward distribution '{code}'."),
         };
+
+    public static CombatModifierStat? TryToCombatModifierStat(this string code) =>
+        code.ToUpperInvariant() switch
+        {
+            "ATTACK" => CombatModifierStat.Attack,
+            "DEFENSE" => CombatModifierStat.Defense,
+            "SPEED" => CombatModifierStat.Speed,
+            _ => null,
+        };
+
+    public static CombatModifierType? TryToCombatModifierType(this string code) =>
+        code.ToUpperInvariant() switch
+        {
+            "FLAT" => CombatModifierType.Flat,
+            "PERCENT" => CombatModifierType.Percent,
+            _ => null,
+        };
+
+    public static CombatModifierType ToCombatModifierType(this string code) =>
+        code.TryToCombatModifierType()
+        ?? throw new InvalidOperationException($"Unknown combat modifier type '{code}'.");
+
+    public static string ToCode(this ConsumableEffectCode effect) =>
+        effect switch
+        {
+            ConsumableEffectCode.RestoreHp => "RESTORE_HP",
+            ConsumableEffectCode.RestoreMana => "RESTORE_MANA",
+            ConsumableEffectCode.RegenHp => "REGEN_HP",
+            ConsumableEffectCode.BuffAttack => "BUFF_ATTACK",
+            ConsumableEffectCode.BuffDefense => "BUFF_DEFENSE",
+            _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, null),
+        };
+
+    public static ConsumableEffectCode ToConsumableEffectCode(this string code) =>
+        code.ToUpperInvariant() switch
+        {
+            "RESTORE_HP" => ConsumableEffectCode.RestoreHp,
+            "RESTORE_MANA" => ConsumableEffectCode.RestoreMana,
+            "REGEN_HP" => ConsumableEffectCode.RegenHp,
+            "BUFF_ATTACK" => ConsumableEffectCode.BuffAttack,
+            "BUFF_DEFENSE" => ConsumableEffectCode.BuffDefense,
+            _ => throw new InvalidOperationException($"Unknown consumable effect code '{code}'."),
+        };
+
+    public static bool IsWeapon(this ItemCategory category) =>
+        category is ItemCategory.Weapon or ItemCategory.Sword or ItemCategory.TwoHandedSword;
 
     public static bool IsConsumable(this ItemCategory category) =>
         category is ItemCategory.Potion or ItemCategory.Vial;

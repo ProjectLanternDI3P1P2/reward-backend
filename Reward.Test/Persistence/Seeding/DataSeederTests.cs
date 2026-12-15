@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Reward.Domain.Entities;
+using Reward.Domain.Enums;
 using Reward.Infrastructure.Persistence;
 using Reward.Infrastructure.Persistence.Seeding;
 
@@ -27,7 +28,7 @@ public sealed class DataSeederTests
         // Assert
         (await context.Inventories.CountAsync(TestContext.Current.CancellationToken))
             .Should()
-            .Be(3);
+            .Be(4);
         (await context.Categories.CountAsync(TestContext.Current.CancellationToken)).Should().Be(7);
         (await context.Rarities.CountAsync(TestContext.Current.CancellationToken)).Should().Be(5);
         (await context.RewardSources.CountAsync(TestContext.Current.CancellationToken))
@@ -89,6 +90,61 @@ public sealed class DataSeederTests
         (await context.MarketplaceListings.CountAsync(TestContext.Current.CancellationToken))
             .Should()
             .Be(marketplaceListingsAfterFirstSeed);
+    }
+
+    [Fact]
+    public async Task SeedAsync_RegistersEachConsumableOncePerLootTableAndKeepsBossEquipment()
+    {
+        await using RewardDbContext context = CreateInMemoryDbContext();
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await DataSeeder.SeedAsync(context, token);
+        await DataSeeder.SeedAsync(context, token);
+
+        Guid[] expectedIds =
+        [
+            ConsumableCatalogueSeed.HealthPotionId,
+            ConsumableCatalogueSeed.ManaPotionId,
+            ConsumableCatalogueSeed.RegenerationPotionId,
+            ConsumableCatalogueSeed.StrengthVialId,
+            ConsumableCatalogueSeed.ProtectionVialId,
+        ];
+        List<ItemEffect> effects = await context.ItemEffects.ToListAsync(token);
+        effects.Select(effect => effect.ItemId).Should().BeEquivalentTo(expectedIds);
+        effects.Should().OnlyContain(effect => effect.ValueType == CombatModifierType.Percent);
+
+        List<LootTable> tables = await context
+            .LootTables.Include(table => table.RarityRules)
+                .ThenInclude(rule => rule.Entries)
+                    .ThenInclude(entry => entry.Item)
+                        .ThenInclude(item => item.Category)
+            .ToListAsync(token);
+        tables.Should().HaveCount(10);
+        tables
+            .Single(table => table.Id == ConsumableLootSeed.MonsterLootTableId)
+            .SourceType.Should()
+            .Be("MONSTER");
+        var bossTable = tables.Single(table => table.Id == ConsumableLootSeed.BossLootTableId);
+        bossTable.SourceType.Should().Be("BOSS");
+        bossTable
+            .RarityRules.SelectMany(rule => rule.Entries)
+            .Should()
+            .Contain(entry =>
+                entry.Item.Rarity.Rank >= 3
+                && entry.Item.Category.Label != "POTION"
+                && entry.Item.Category.Label != "VIAL"
+            );
+
+        foreach (LootTable table in tables)
+        {
+            var consumables = table
+                .RarityRules.SelectMany(rule => rule.Entries)
+                .Where(entry => expectedIds.Contains(entry.ItemId))
+                .ToDictionary(entry => entry.ItemId);
+            consumables.Keys.Should().BeEquivalentTo(expectedIds);
+            consumables[ConsumableCatalogueSeed.HealthPotionId]
+                .Weight.Should()
+                .BeGreaterThan(consumables[ConsumableCatalogueSeed.StrengthVialId].Weight);
+        }
     }
 
     private static RewardDbContext CreateInMemoryDbContext() =>

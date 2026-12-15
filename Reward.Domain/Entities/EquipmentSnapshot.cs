@@ -8,6 +8,5 @@ public sealed class EquipmentSnapshot
     public Guid SlotId { get; set; }
     public int Quantity { get; set; }
     public InventorySnapshot InventorySnapshot { get; set; } = null!;
-    public ItemInstance ItemInstance { get; set; } = null!;
     public EquipmentSlot Slot { get; set; } = null!;
 }

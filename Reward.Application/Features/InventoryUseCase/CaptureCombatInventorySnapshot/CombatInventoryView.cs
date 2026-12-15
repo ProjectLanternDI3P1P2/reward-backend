@@ -1,0 +1,147 @@
+using Reward.Domain.Entities;
+using Reward.Domain.Enums;
+
+namespace Reward.Application.Features.InventoryUseCase.CaptureCombatInventorySnapshot;
+
+public sealed record CombatInventoryView(
+    Guid HeroId,
+    Guid RunId,
+    CombatWeaponView? ActiveWeapon,
+    IReadOnlyList<CombatConsumableView> Consumables,
+    IReadOnlyList<CombatEquipmentModifierView> EquipmentModifiers,
+    DateTimeOffset CapturedAt
+)
+{
+    public static CombatInventoryView From(
+        Guid heroId,
+        Guid runId,
+        RunInventorySession session,
+        DateTimeOffset capturedAt,
+        Action<Modifier> onUnknownModifier
+    )
+    {
+        RunItemState? weapon = session.GetActiveWeapon();
+        return new CombatInventoryView(
+            heroId,
+            runId,
+            weapon is null ? null : CombatWeaponView.From(weapon, onUnknownModifier),
+            session
+                .GetUsableConsumables()
+                .OrderBy(item => item.Item.Name, StringComparer.Ordinal)
+                .ThenBy(item => item.Id)
+                .Select(CombatConsumableView.From)
+                .ToList(),
+            session
+                .GetEquipmentItemsExcept(weapon?.Id)
+                .OrderBy(item => item.Item.Name, StringComparer.Ordinal)
+                .ThenBy(item => item.Id)
+                .SelectMany(item =>
+                    CombatModifierView
+                        .From(item.Item, onUnknownModifier)
+                        .Select(modifier => new CombatEquipmentModifierView(
+                            item.ItemId,
+                            item.ItemInstanceId,
+                            item.Id,
+                            modifier
+                        ))
+                )
+                .ToList(),
+            capturedAt
+        );
+    }
+}
+
+public sealed record CombatWeaponView(
+    Guid RunItemId,
+    Guid ItemId,
+    Guid? ItemInstanceId,
+    string Name,
+    int BaseDamage,
+    IReadOnlyList<CombatModifierView> Modifiers
+)
+{
+    public static CombatWeaponView From(RunItemState item, Action<Modifier> onUnknownModifier) =>
+        new(
+            item.Id,
+            item.ItemId,
+            item.ItemInstanceId,
+            item.Item.Name,
+            item.Item.BaseDamage,
+            CombatModifierView.From(item.Item, onUnknownModifier).ToList()
+        );
+}
+
+public sealed record CombatConsumableView(
+    Guid RunItemId,
+    Guid ItemId,
+    string Name,
+    string Category,
+    int Quantity,
+    IReadOnlyList<ConsumableEffectView> Effects
+)
+{
+    public static CombatConsumableView From(RunItemState item) =>
+        new(
+            item.Id,
+            item.ItemId,
+            item.Item.Name,
+            item.Item.Category.Label,
+            item.Quantity,
+            item.Item.Effects.OrderBy(effect => effect.EffectCode)
+                .ThenBy(effect => effect.Id)
+                .Select(effect => new ConsumableEffectView(
+                    effect.EffectCode,
+                    effect.ValueType,
+                    effect.Value,
+                    effect.DurationTurns
+                ))
+                .ToList()
+        );
+}
+
+public sealed record ConsumableEffectView(
+    ConsumableEffectCode EffectCode,
+    CombatModifierType ValueType,
+    decimal Value,
+    int DurationTurns
+);
+
+public sealed record CombatEquipmentModifierView(
+    Guid ItemId,
+    Guid? ItemInstanceId,
+    Guid RunItemId,
+    CombatModifierView Modifier
+);
+
+public sealed record CombatModifierView(
+    CombatModifierStat Stat,
+    CombatModifierType Type,
+    decimal Value
+)
+{
+    public static IEnumerable<CombatModifierView> From(
+        Item item,
+        Action<Modifier> onUnknownModifier
+    )
+    {
+        foreach (
+            Modifier modifier in item
+                .Modifiers.Select(link => link.Modifier)
+                .OrderBy(modifier => modifier.Name, StringComparer.Ordinal)
+                .ThenBy(modifier => modifier.Id)
+        )
+        {
+            if (
+                modifier.Stat.TryToCombatModifierStat() is CombatModifierStat stat
+                && modifier.Type.TryToCombatModifierType() is CombatModifierType type
+            )
+            {
+                yield return new CombatModifierView(stat, type, modifier.Value);
+            }
+            else
+            {
+                onUnknownModifier(modifier);
+            }
+        }
+    }
+}

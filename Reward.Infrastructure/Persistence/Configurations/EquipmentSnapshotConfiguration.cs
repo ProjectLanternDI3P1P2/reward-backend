@@ -19,14 +19,9 @@ public sealed class EquipmentSnapshotConfiguration : IEntityTypeConfiguration<Eq
         builder.Property(x => x.Quantity).HasColumnName("quantity");
         builder
             .HasOne(x => x.InventorySnapshot)
-            .WithMany()
+            .WithMany(x => x.EquipmentSnapshots)
             .HasForeignKey(x => x.InventorySnapshotId)
             .OnDelete(DeleteBehavior.Cascade);
-        builder
-            .HasOne(x => x.ItemInstance)
-            .WithMany()
-            .HasForeignKey(x => x.ItemInstanceId)
-            .OnDelete(DeleteBehavior.Restrict);
         builder
             .HasOne(x => x.Slot)
             .WithMany()

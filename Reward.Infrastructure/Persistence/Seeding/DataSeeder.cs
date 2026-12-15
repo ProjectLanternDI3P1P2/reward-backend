@@ -17,14 +17,15 @@ public static class DataSeeder
     )
     {
         // Seed reward sources independently so older development databases receive the catalogue.
-        if (!await context.RewardSources.AnyAsync(cancellationToken))
-        {
-            await context.RewardSources.AddRangeAsync(
-                RewardFakeDataGenerator.CreateRewardSources(),
-                cancellationToken
-            );
-            await context.SaveChangesAsync(cancellationToken);
-        }
+        List<string> existingSources = await context
+            .RewardSources.Select(source => source.Name)
+            .ToListAsync(cancellationToken);
+        context.RewardSources.AddRange(
+            RewardFakeDataGenerator
+                .CreateRewardSources()
+                .Where(source => !existingSources.Contains(source.Name))
+        );
+        await context.SaveChangesAsync(cancellationToken);
 
         // Preserve existing inventory seed data while allowing later seed families to be added.
         if (!await context.Inventories.AnyAsync(cancellationToken))
@@ -37,6 +38,13 @@ public static class DataSeeder
 
         // Seed marketplace listings independently so older development databases receive browsable listings.
         await SeedMarketplaceDataAsync(context, cancellationToken);
+
+        IReadOnlyList<Item> consumables = await ConsumableCatalogueSeed.SeedAsync(
+            context,
+            cancellationToken
+        );
+        await ConsumableLootSeed.SeedAsync(context, consumables, cancellationToken);
+        await CombatInventorySeed.SeedAsync(context, cancellationToken);
     }
 
     private static async Task SeedInventoryDataAsync(
@@ -85,27 +93,11 @@ public static class DataSeeder
         CancellationToken cancellationToken
     )
     {
-        // Ensure rewards can reference the stable CHEST source code.
-        if (
-            !await context.RewardSources.AnyAsync(
-                source => source.Name == "CHEST",
-                cancellationToken
-            )
-        )
-        {
-            context.RewardSources.Add(
-                new RewardSource
-                {
-                    Id = Guid.NewGuid(),
-                    Name = "CHEST",
-                    Description = "Dungeon chest loot",
-                }
-            );
-        }
-
         // Reuse the seeded catalogue so generated loot is immediately meaningful to developers.
+        Guid[] consumableIds = ConsumableCatalogueSeed.LootWeights.Keys.ToArray();
         List<Item> items = await context
             .Items.Include(item => item.Rarity)
+            .Where(item => !consumableIds.Contains(item.Id))
             .OrderBy(item => item.Id)
             .ToListAsync(cancellationToken);
         if (items.Count == 0)
@@ -137,7 +129,7 @@ public static class DataSeeder
             context.LootTables.Add(table);
         }
 
-        // Commit the source and all missing loot table graphs together.
+        // Commit all missing loot table graphs together.
         await context.SaveChangesAsync(cancellationToken);
     }
 
