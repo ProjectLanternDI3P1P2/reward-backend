@@ -1,0 +1,247 @@
+using FluentAssertions;
+using Google.Protobuf;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Moq;
+using Progression.Combat.V1;
+using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
+using Reward.Contracts.Events.V1;
+using Reward.Domain.Entities;
+using Reward.Infrastructure.Messaging;
+using Reward.Infrastructure.Persistence;
+using Reward.Test.Integration.Rewards;
+using Reward.Test.TestSupport;
+
+namespace Reward.Test.Integration.Messaging;
+
+public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
+    : RewardGrantTestBase(fixture)
+{
+    [Fact]
+    public async Task ConcurrentRedelivery_PreservesTheFirstRollAndItsOriginalRoster()
+    {
+        var victory = CombatFixture.Victory();
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => RecordAsync(victory)));
+        results.Select(x => x!.MessageId).Distinct().Should().ContainSingle();
+        var original = results[0]!;
+        original.PublishedAtUtc.Should().BeNull();
+        original.Amount.Should().BeInRange(417, 626);
+        original.FormulaVersion.Should().Be(1);
+
+        // A producer replay under a different delivery identity cannot change the first decision.
+        var replay = CombatFixture.Victory();
+        replay.CombatId = victory.CombatId;
+        replay.Floor = 1;
+        replay.DungeonLevel = 1;
+        (await RecordAsync(replay))!.Payload.Should().Equal(original.Payload);
+        (await GetRollsAsync()).Should().ContainSingle();
+        var output = CombatXp.Parser.ParseFrom(original.Payload);
+        output.Amount.Should().Be(original.Amount);
+        output.FormulaVersion.Should().Be(original.FormulaVersion);
+        output.MessageId.Should().Be(original.MessageId.ToString());
+        output.Combat.ToByteArray().Should().Equal(victory.ToByteArray());
+    }
+
+    [Fact]
+    public async Task MultipleWinsInOneRunAndALaterLoss_LeaveBothRollsIntact()
+    {
+        var encounter = CombatFixture.Victory();
+        encounter.Floor = 1;
+        var first = await RecordAsync(encounter);
+        encounter.MessageId = Guid.NewGuid().ToString();
+        encounter.CombatId = Guid.NewGuid().ToString();
+        encounter.Floor = 2;
+        var second = await RecordAsync(encounter);
+        encounter.MessageId = Guid.NewGuid().ToString();
+        encounter.CombatId = Guid.NewGuid().ToString();
+        encounter.Won = false;
+        (await RecordAsync(encounter)).Should().BeNull();
+
+        var rows = await GetRollsAsync();
+        rows.Select(x => x.MessageId)
+            .Should()
+            .BeEquivalentTo([first!.MessageId, second!.MessageId]);
+        rows.Should().OnlyContain(x => x.RunId == Guid.Parse(encounter.RunId));
+    }
+
+    [Fact]
+    public async Task Worker_DrainsPendingRollsAndPublishesOnlyNewWinningCombats()
+    {
+        string? address = Environment.GetEnvironmentVariable("REWARD_TEST_RABBITMQ_CONNECTION");
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            Assert.Skip("Set REWARD_TEST_RABBITMQ_CONNECTION for broker verification.");
+            return;
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        CancellationToken token = timeout.Token;
+        var factory = new ConnectionFactory { Uri = new Uri(address) };
+        await using var connection = await factory.CreateConnectionAsync(token);
+        await using var channel = await connection.CreateChannelAsync(cancellationToken: token);
+        string exchange = $"combat-xp-{Guid.NewGuid():N}";
+        await channel.ExchangeDeclareAsync(
+            exchange,
+            ExchangeType.Topic,
+            autoDelete: true,
+            cancellationToken: token
+        );
+        var incoming = await channel.QueueDeclareAsync(
+            queue: $"reward.combat-resolved.{Guid.NewGuid():N}",
+            durable: true,
+            arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
+            exclusive: false,
+            autoDelete: false,
+            cancellationToken: token
+        );
+        var outgoing = await channel.QueueDeclareAsync(cancellationToken: token);
+        await channel.QueueBindAsync(
+            incoming.QueueName,
+            exchange,
+            CombatResolutionDecoder.RoutingKey,
+            cancellationToken: token
+        );
+        var options = new RabbitMqOptions
+        {
+            HostName = factory.HostName,
+            Port = factory.Port,
+            UserName = factory.UserName,
+            Password = factory.Password,
+            VirtualHost = factory.VirtualHost,
+            ConsumeCombatXp = true,
+            CombatResolvedQueueName = incoming.QueueName,
+            CombatXpExchangeName = exchange,
+        };
+        using var worker = ActivatorUtilities.CreateInstance<CombatXpWorker>(
+            Fixture.Services,
+            Options.Create(options)
+        );
+        try
+        {
+            var first = CombatFixture.Victory();
+            var pending = await RecordAsync(first);
+            await VerifyUnroutableRemainsPendingAsync(options, token);
+            await channel.QueueBindAsync(
+                outgoing.QueueName,
+                exchange,
+                CombatXpWorker.RoutingKey,
+                cancellationToken: token
+            );
+
+            first.MessageId = Guid.NewGuid().ToString();
+            var loss = CombatFixture.Victory();
+            loss.Won = false;
+            var malformed = CombatFixture.Victory();
+            malformed.ClearWon();
+            var tooLarge = CombatFixture.Victory();
+            tooLarge.DungeonLevel = int.MaxValue;
+            var fresh = CombatFixture.Victory();
+            foreach (var combat in new[] { first, loss, malformed, tooLarge, fresh })
+            {
+                await channel.BasicPublishAsync(
+                    exchange,
+                    CombatResolutionDecoder.RoutingKey,
+                    mandatory: true,
+                    basicProperties: new BasicProperties { MessageId = combat.MessageId },
+                    body: combat.ToByteArray(),
+                    cancellationToken: token
+                );
+            }
+
+            await worker.StartAsync(token);
+            var events = await ReadEventsAsync(channel, outgoing.QueueName, token);
+            events[0].ToByteArray().Should().Equal(pending!.Payload);
+            events[1].Combat.ToByteArray().Should().Equal(fresh.ToByteArray());
+            events[1].Amount.Should().BeInRange(417, 626);
+            while ((await GetRollsAsync()).Any(x => x.PublishedAtUtc is null))
+            {
+                await Task.Delay(50, token);
+            }
+            (await GetRollsAsync()).Should().HaveCount(2);
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+            await channel.QueueDeleteAsync(
+                incoming.QueueName,
+                cancellationToken: CancellationToken.None
+            );
+        }
+    }
+
+    private async Task VerifyUnroutableRemainsPendingAsync(
+        RabbitMqOptions options,
+        CancellationToken token
+    )
+    {
+        var log = new Mock<ILogger<CombatXpWorker>>();
+        using var worker = ActivatorUtilities.CreateInstance<CombatXpWorker>(
+            Fixture.Services,
+            Options.Create(options),
+            log.Object
+        );
+        try
+        {
+            await worker.StartAsync(token);
+            while (
+                !log.Invocations.Any(entry =>
+                    entry.Arguments.Any(x => x is PublishException { IsReturn: true })
+                )
+            )
+            {
+                await Task.Delay(50, token);
+            }
+            (await GetRollsAsync()).Single().PublishedAtUtc.Should().BeNull();
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private static async Task<List<CombatXp>> ReadEventsAsync(
+        IChannel channel,
+        string queue,
+        CancellationToken token
+    )
+    {
+        var events = new List<CombatXp>();
+        while (events.Count < 2)
+        {
+            var response = await channel.BasicGetAsync(queue, autoAck: true, token);
+            if (response is null)
+            {
+                await Task.Delay(50, token);
+                continue;
+            }
+
+            var result = CombatXp.Parser.ParseFrom(response.Body.Span);
+            response.BasicProperties.MessageId.Should().Be(result.MessageId);
+            response.BasicProperties.Persistent.Should().BeTrue();
+            events.Add(result);
+        }
+        return events;
+    }
+
+    private async Task<CombatXpRoll?> RecordAsync(CombatResolved combat)
+    {
+        var command = CombatResolutionDecoder.Decode(combat.ToByteArray(), combat.MessageId)!;
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        return await scope
+            .ServiceProvider.GetRequiredService<ISender>()
+            .Send<CombatXpRoll?>(command, TestContext.Current.CancellationToken);
+    }
+
+    private async Task<List<CombatXpRoll>> GetRollsAsync()
+    {
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        return await scope
+            .ServiceProvider.GetRequiredService<RewardDbContext>()
+            .CombatXpRolls.AsNoTracking()
+            .ToListAsync(TestContext.Current.CancellationToken);
+    }
+}

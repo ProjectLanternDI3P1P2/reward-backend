@@ -131,6 +131,57 @@ namespace Reward.Infrastructure.Migrations
                     b.ToTable("class_tag", (string)null);
                 });
 
+            modelBuilder.Entity("Reward.Domain.Entities.CombatXpRoll", b =>
+                {
+                    b.Property<Guid>("CombatId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("combat_id");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<int>("FormulaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("formula_version");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at_utc");
+
+                    b.Property<byte[]>("Payload")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("payload");
+
+                    b.Property<DateTimeOffset?>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at_utc");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.HasKey("CombatId");
+
+                    b.HasIndex("MessageId")
+                        .IsUnique();
+
+                    b.HasIndex("OccurredAtUtc", "CombatId")
+                        .HasFilter("published_at_utc IS NULL");
+
+                    b.ToTable("combat_xp_roll", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_combat_xp_roll_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_combat_xp_roll_version", "formula_version > 0");
+                        });
+                });
+
             modelBuilder.Entity("Reward.Domain.Entities.ConsumableUse", b =>
                 {
                     b.Property<Guid>("Id")

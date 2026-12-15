@@ -78,6 +78,31 @@ Run all tests with:
 dotnet test --solution Reward.Presentation.slnx
 ```
 
+## Combat XP
+
+A winning combat produces a single XP amount for Dungeon’s combat roster.
+Reward forwards the full roster, including fallen heroes. Progression checks
+Player’s departure times and excludes anyone who left before combat ended.
+A loss earns no XP and leaves previous victories intact.
+This flow is independent of item drops, inventory capacity, survival and the
+eventual run outcome.
+
+Version 1 uses the frozen run level `D` and encounter floor `F` from 1 to 4.
+The mean is `100 × 1.35^(F − 1) × (1 + 0.20 × (D − 1) + 0.02 × (D − 1)²)`.
+Reward draws a uniform integer between 80% and 120% of that mean, inclusive.
+Both endpoints use decimal arithmetic and round midpoints away from zero.
+
+The first delivery locks the combat key and commits the roll, formula version
+and complete outgoing protobuf in `combat_xp_roll`. Redelivery reads the same
+decision by `combat_id`. This table doubles as an outbox. The worker publishes
+pending rows with mandatory routing and confirms, preserving the original
+message ID and bytes on retries. Progression deduplicates individual credits by
+`(combat_id, hero_id)`.
+
+See [broker and migration configuration](docs/deployment-configuration.md#xp-de-combat).
+Set `REWARD_TEST_RABBITMQ_CONNECTION` alongside the PostgreSQL test connection
+to exercise redelivery and recovery from an unroutable XP publication.
+
 ## Run reward distribution
 
 `GET /api/rewards/v1/runs/{dungeonRunId}/rewards` returns the run's reward
