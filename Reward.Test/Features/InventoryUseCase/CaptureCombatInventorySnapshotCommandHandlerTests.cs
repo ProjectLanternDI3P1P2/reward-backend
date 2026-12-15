@@ -108,6 +108,43 @@ public sealed class CaptureCombatInventorySnapshotCommandHandlerTests
         repository.Verify(repo => repo.AddSession(It.IsAny<RunInventorySession>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Handle_HeroWithoutBag_GivesItAnEmptyOneAndCapturesIt()
+    {
+        var request = new CaptureCombatInventorySnapshotCommand(Guid.NewGuid(), Guid.NewGuid());
+        Inventory? created = null;
+        var repository = new Mock<ICombatInventoryRepository>();
+        repository
+            .Setup(repo => repo.CreateInventoryAsync(It.IsAny<Inventory>(), CancellationToken))
+            .Callback((Inventory inventory, CancellationToken _) => created = inventory)
+            .ReturnsAsync((Inventory inventory, CancellationToken _) => inventory.Id);
+        repository
+            .Setup(repo => repo.LoadInventoryAsync(It.IsAny<Guid>(), CancellationToken))
+            .ReturnsAsync(() => created!);
+        var handler = new CaptureCombatInventorySnapshotCommandHandler(
+            repository.Object,
+            Mock.Of<IClock>(clock => clock.UtcNow == DateTimeOffset.UnixEpoch),
+            NullLogger<CaptureCombatInventorySnapshotCommandHandler>.Instance
+        );
+
+        CombatInventoryView snapshot = await handler.Handle(request, CancellationToken);
+
+        created!.HeroId.Should().Be(request.HeroId);
+        created.ItemCapacity.Should().Be(Inventory.MaximumItemSlots);
+        created.PotionCapacity.Should().Be(Inventory.MaximumPotionSlots);
+        snapshot.ActiveWeapon.Should().BeNull();
+        snapshot.Consumables.Should().BeEmpty();
+        repository.Verify(
+            repo =>
+                repo.AddSession(
+                    It.Is<RunInventorySession>(session =>
+                        session.InventorySnapshot.InventoryId == created.Id
+                    )
+                ),
+            Times.Once
+        );
+    }
+
     public enum EquipmentIssue
     {
         ForeignEquipmentSession,

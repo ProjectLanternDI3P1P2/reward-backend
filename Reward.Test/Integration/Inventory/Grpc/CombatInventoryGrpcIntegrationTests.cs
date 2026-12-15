@@ -92,6 +92,32 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     }
 
     [Fact]
+    public async Task GetCombatInventorySnapshot_HeroWithoutBag_CreatesOneEvenWhenAskedAtOnce()
+    {
+        Guid heroId = Guid.NewGuid();
+        RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
+
+        CombatInventorySnapshot[] snapshots = await Task.WhenAll(
+            Enumerable.Range(0, 4).Select(_ => SnapshotAsync(client, heroId))
+        );
+        CombatInventorySnapshot nextRun = await SnapshotAsync(client, heroId, Guid.NewGuid());
+
+        snapshots
+            .Append(nextRun)
+            .Should()
+            .OnlyContain(snapshot =>
+                snapshot.HeroId == heroId.ToString()
+                && snapshot.ActiveWeapon == null
+                && snapshot.Consumables.Count == 0
+            );
+        await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
+        RewardDbContext db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        (await db.Inventories.CountAsync(bag => bag.HeroId == heroId, CancellationToken))
+            .Should()
+            .Be(1);
+    }
+
+    [Fact]
     public async Task GetCombatInventorySnapshot_WithClosedSession_ReturnsFailedPrecondition()
     {
         await SeedAsync();

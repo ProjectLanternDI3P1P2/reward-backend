@@ -18,17 +18,19 @@ public sealed class CaptureCombatInventorySnapshotCommandHandler(
         CancellationToken cancellationToken
     )
     {
+        DateTimeOffset now = clock.UtcNow;
+        // Every hero has a bag: one that never received an item gets its empty bag here.
         Guid inventoryId =
             await repository.LockInventoryAsync(request.HeroId, cancellationToken)
-            ?? throw new KeyNotFoundException(
-                $"Inventory for hero '{request.HeroId}' was not found."
+            ?? await repository.CreateInventoryAsync(
+                Inventory.CreateEmpty(request.HeroId, now),
+                cancellationToken
             );
         RunInventorySession? session = await repository.GetSessionAsync(
             inventoryId,
             request.RunId,
             cancellationToken
         );
-        DateTimeOffset now = clock.UtcNow;
         if (session is null)
         {
             if (await repository.SnapshotExistsAsync(inventoryId, request.RunId, cancellationToken))
