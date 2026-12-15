@@ -41,8 +41,10 @@ et son propre interrupteur `RabbitMq__ConsumeCombatXp` (désactivé par défaut)
 Le réglage `RabbitMq__Enabled` des objets peut rester désactivé.
 
 1. Publier `Dungeon.Contracts` 9.0.0 pour la compilation de Reward puis
-   `Reward.Contracts` 6.0.0 pour Progression. Ces versions de packages
-   conservent les clés de routage en v1.
+   `Reward.Contracts` 7.0.0 pour Progression. La version 6.0.0 prévue par
+   [la PR de publication de l’inventaire](https://github.com/ProjectLanternDI3P1P2/reward-backend/pull/83)
+   précède l’ajout de l’XP. Vérifier la présence de `reward_combat_xp_v1.proto`
+   dans le package consommé par Progression. Les clés de routage restent en v1.
 2. Appliquer la migration `AddCombatXpRoll`. Provisionner dans le même vhost
    les deux routes durables ci-dessous avant d’activer les producteurs.
 3. Donner au compte Reward le droit de lire sa file et d’écrire dans
