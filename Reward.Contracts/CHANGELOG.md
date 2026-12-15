@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v6.0.0...contracts-v7.0.0) (2026-12-15)
+
+
+### Added
+
+* **reward:** persist one XP roll per winning combat ([3746ea0](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/3746ea0862ccea4e3aed866e4f1d53bcc694dcb7))
+
 ## [6.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v5.0.0...contracts-v6.0.0) (2026-12-15)
 
 
