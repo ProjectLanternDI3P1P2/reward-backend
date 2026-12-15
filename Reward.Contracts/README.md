@@ -9,7 +9,7 @@ Configure the organisation's GitHub Packages NuGet source, then pin a released
 version of the package:
 
 ```xml
-<PackageReference Include="Reward.Contracts" Version="0.1.1" />
+<PackageReference Include="Reward.Contracts" Version="6.0.0" />
 ```
 
 For a C# gRPC consumer, also reference `Grpc.Net.Client`, create a channel for the
@@ -17,3 +17,12 @@ Reward service's internal endpoint, then construct
 `Reward.Contracts.V1.RewardInventoryService.RewardInventoryServiceClient`.
 
 The original `.proto` source is included in this package under `proto/`.
+
+## Combat XP
+
+`rewards.progression` carries a direct `Reward.Contracts.Events.V1.CombatXp`
+protobuf body on `rewards.combat-xp.v1`. Its AMQP message ID matches the outer
+`message_id`. The nested `RewardedCombat` preserves the winning encounter's
+original identifiers and participant roster. Progression credits the full
+`amount` once per hero and `combat_id`, excluding departures before the combat
+ended. A hero who fell during combat is still eligible.
