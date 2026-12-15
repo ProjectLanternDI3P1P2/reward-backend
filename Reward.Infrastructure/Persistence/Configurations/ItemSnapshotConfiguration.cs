@@ -22,10 +22,5 @@ public sealed class ItemSnapshotConfiguration : IEntityTypeConfiguration<ItemSna
             .WithMany(x => x.ItemSnapshots)
             .HasForeignKey(x => x.InventorySnapshotId)
             .OnDelete(DeleteBehavior.Cascade);
-        builder
-            .HasOne(x => x.ItemInstance)
-            .WithMany()
-            .HasForeignKey(x => x.ItemInstanceId)
-            .OnDelete(DeleteBehavior.Restrict);
     }
 }

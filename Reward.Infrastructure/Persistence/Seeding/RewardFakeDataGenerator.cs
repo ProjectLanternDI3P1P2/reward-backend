@@ -95,6 +95,14 @@ public static class RewardFakeDataGenerator
                         out ItemCategory category
                     ) && category.IsConsumable()
             )
+            .RuleFor(
+                item => item.BaseDamage,
+                (_, item) =>
+                    categories.Single(category => category.Id == item.CategoryId).Label
+                    == ItemCategory.Weapon.ToCode()
+                        ? item.LevelRequired + 5
+                        : 0
+            )
             .RuleFor(item => item.CreatedAt, _ => now)
             .RuleFor(item => item.UpdatedAt, _ => now)
             .Generate(count);

@@ -131,12 +131,13 @@ public sealed class EquipItemCommandHandler(
     private static IReadOnlyList<EquipmentSlotName> GetCompatibleSlotNames(ItemCategory category) =>
         category switch
         {
+            // Match this before IsWeapon so a two-handed sword keeps both slots.
             ItemCategory.TwoHandedSword =>
             [
                 EquipmentSlotName.RightHand,
                 EquipmentSlotName.LeftHand,
             ],
-            ItemCategory.Sword or ItemCategory.Weapon => [EquipmentSlotName.RightHand],
+            _ when category.IsWeapon() => [EquipmentSlotName.RightHand],
             ItemCategory.Shield => [EquipmentSlotName.LeftHand],
             ItemCategory.Armor => [EquipmentSlotName.Body],
             ItemCategory.Ring or ItemCategory.Amulet =>
