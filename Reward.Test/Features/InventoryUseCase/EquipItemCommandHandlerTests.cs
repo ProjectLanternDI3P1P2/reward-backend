@@ -115,6 +115,49 @@ public sealed class EquipItemCommandHandlerTests
         );
     }
 
+    [Theory]
+    [InlineData(ItemCategory.Weapon, EquipmentSlotName.RightHand, null)]
+    [InlineData(ItemCategory.Sword, EquipmentSlotName.RightHand, null)]
+    [InlineData(
+        ItemCategory.TwoHandedSword,
+        EquipmentSlotName.RightHand,
+        EquipmentSlotName.LeftHand
+    )]
+    [InlineData(ItemCategory.Shield, EquipmentSlotName.LeftHand, null)]
+    [InlineData(ItemCategory.Armor, EquipmentSlotName.Body, null)]
+    [InlineData(ItemCategory.Ring, EquipmentSlotName.Jewelry1, EquipmentSlotName.Jewelry2)]
+    [InlineData(ItemCategory.Amulet, EquipmentSlotName.Jewelry1, EquipmentSlotName.Jewelry2)]
+    public async Task Handle_WithEquippableCategory_RequestsItsCompatibleSlots(
+        ItemCategory category,
+        EquipmentSlotName firstSlot,
+        EquipmentSlotName? secondSlot
+    )
+    {
+        EquipmentSlot first = CreateSlot(firstSlot.ToCode());
+        EquipmentSlot[] slots = secondSlot is { } second
+            ? [first, CreateSlot(second.ToCode())]
+            : [first];
+        string[] expectedNames = slots.Select(slot => slot.Name).ToArray();
+        ItemInstance item = CreateItemInstance(category.ToCode());
+        var repository = CreateRepository(item);
+        SetupSlots(repository, slots);
+        var handler = CreateHandler(repository);
+
+        await handler.Handle(
+            new EquipItemCommand(WarriorHeroId, item.Id, first.Id),
+            TestContext.Current.CancellationToken
+        );
+
+        repository.Verify(
+            candidate =>
+                candidate.GetEquipmentSlotsByNamesAsync(
+                    It.Is<IReadOnlyCollection<string>>(names => names.SequenceEqual(expectedNames)),
+                    It.IsAny<CancellationToken>()
+                ),
+            Times.Once
+        );
+    }
+
     [Fact]
     public async Task Handle_ReservedItem_RejectsTheEquipment()
     {

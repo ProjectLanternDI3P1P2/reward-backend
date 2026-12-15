@@ -37,6 +37,8 @@ message CombatWeapon {
   // Raw catalogue damage before Combat applies any modifier; zero if unconfigured.
   int32 base_damage = 4;
   repeated WeaponModifier modifiers = 5;
+  // Identifier of the equipped item in this run.
+  string run_item_id = 6;
 }
 
 enum ModifierStat {

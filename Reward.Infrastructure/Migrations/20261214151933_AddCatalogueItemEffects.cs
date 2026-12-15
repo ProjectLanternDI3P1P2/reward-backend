@@ -17,8 +17,8 @@ public partial class AddCatalogueItemEffects : Migration
             {
                 id = table.Column<Guid>(type: "uuid", nullable: false),
                 item_id = table.Column<Guid>(type: "uuid", nullable: false),
-                effect_code = table.Column<int>(type: "integer", nullable: false),
-                value_type = table.Column<int>(type: "integer", nullable: false),
+                effect_code = table.Column<string>(type: "text", nullable: false),
+                value_type = table.Column<string>(type: "text", nullable: false),
                 value = table.Column<decimal>(
                     type: "numeric(18,2)",
                     precision: 18,
@@ -32,7 +32,7 @@ public partial class AddCatalogueItemEffects : Migration
                 table.PrimaryKey("PK_item_effect", x => x.id);
                 table.CheckConstraint(
                     "ck_item_effect_valid",
-                    "(effect_code IN (1, 2) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns = 0)\nOR (effect_code IN (3, 4, 5) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns > 0)"
+                    "value_type IN ('FLAT', 'PERCENT') AND value > 0 AND value <> 'NaN'::numeric\nAND ((effect_code IN ('RESTORE_HP', 'RESTORE_MANA') AND duration_turns = 0)\n     OR (effect_code IN ('REGEN_HP', 'BUFF_ATTACK', 'BUFF_DEFENSE') AND duration_turns > 0))"
                 );
                 table.ForeignKey(
                     name: "FK_item_effect_item_item_id",

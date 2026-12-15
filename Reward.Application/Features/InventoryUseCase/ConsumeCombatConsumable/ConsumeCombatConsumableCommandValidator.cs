@@ -1,6 +1,6 @@
 using FluentValidation;
 
-namespace Reward.Application.Features.InventoryUseCase.CombatInventory;
+namespace Reward.Application.Features.InventoryUseCase.ConsumeCombatConsumable;
 
 public sealed class ConsumeCombatConsumableCommandValidator
     : AbstractValidator<ConsumeCombatConsumableCommand>

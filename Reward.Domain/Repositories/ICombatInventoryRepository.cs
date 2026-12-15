@@ -11,7 +11,7 @@ public interface ICombatInventoryRepository
         Guid runId,
         CancellationToken cancellationToken
     );
-    Task<InventorySnapshot?> GetSnapshotAsync(
+    Task<bool> SnapshotExistsAsync(
         Guid inventoryId,
         Guid runId,
         CancellationToken cancellationToken

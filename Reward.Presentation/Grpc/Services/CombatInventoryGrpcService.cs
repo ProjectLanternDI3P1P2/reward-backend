@@ -1,7 +1,8 @@
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
-using Reward.Application.Features.InventoryUseCase.CombatInventory;
+using Reward.Application.Features.InventoryUseCase.CaptureCombatInventorySnapshot;
+using Reward.Application.Features.InventoryUseCase.ConsumeCombatConsumable;
 using Reward.Contracts.V1;
 using Reward.Domain.Enums;
 using DomainEffectCode = Reward.Domain.Enums.ConsumableEffectCode;
@@ -9,21 +10,52 @@ using EffectCode = Reward.Contracts.V1.ConsumableEffectCode;
 
 namespace Reward.Presentation.Grpc.Services;
 
+/// <summary>Exposes run inventory snapshots and consumable use to the Combat service.</summary>
 public sealed class CombatInventoryGrpcService(ISender sender)
     : RewardCombatService.RewardCombatServiceBase
 {
+    /// <summary>Captures the first run inventory or reads the existing run state.</summary>
     public override async Task<CombatInventorySnapshot> GetCombatInventorySnapshot(
         GetCombatInventorySnapshotRequest request,
         ServerCallContext context
     )
     {
         CombatInventoryView inventory = await sender.Send<CombatInventoryView>(
-            new GetCombatInventorySnapshotCommand(
-                ParseId(request.HeroId, "hero_id"),
-                ParseId(request.RunId, "run_id")
-            ),
+            ToCommand(request),
             context.CancellationToken
         );
+        return ToReply(inventory);
+    }
+
+    /// <summary>Consumes a run item or returns the result of an earlier request with the same key.</summary>
+    public override async Task<ConsumeCombatConsumableReply> ConsumeCombatConsumable(
+        ConsumeCombatConsumableRequest request,
+        ServerCallContext context
+    )
+    {
+        ConsumeCombatConsumableResult result = await sender.Send<ConsumeCombatConsumableResult>(
+            ToCommand(request),
+            context.CancellationToken
+        );
+        return ToReply(result);
+    }
+
+    private static CaptureCombatInventorySnapshotCommand ToCommand(
+        GetCombatInventorySnapshotRequest request
+    ) => new(ParseGuid(request.HeroId, "hero_id"), ParseGuid(request.RunId, "run_id"));
+
+    private static ConsumeCombatConsumableCommand ToCommand(
+        ConsumeCombatConsumableRequest request
+    ) =>
+        new(
+            ParseGuid(request.HeroId, "hero_id"),
+            ParseGuid(request.RunId, "run_id"),
+            ParseGuid(request.RunItemId, "run_item_id"),
+            request.IdempotencyKey
+        );
+
+    private static CombatInventorySnapshot ToReply(CombatInventoryView inventory)
+    {
         var reply = new CombatInventorySnapshot
         {
             HeroId = inventory.HeroId.ToString(),
@@ -32,63 +64,46 @@ public sealed class CombatInventoryGrpcService(ISender sender)
         };
         if (inventory.ActiveWeapon is { } weapon)
         {
-            var activeWeapon = new CombatWeapon
-            {
-                ItemId = weapon.ItemId.ToString(),
-                Name = weapon.Name,
-                BaseDamage = weapon.BaseDamage,
-            };
-            if (weapon.ItemInstanceId is Guid instanceId)
-            {
-                activeWeapon.ItemInstanceId = instanceId.ToString();
-            }
-
-            activeWeapon.Modifiers.AddRange(weapon.Modifiers.Select(MapModifier));
-            reply.ActiveWeapon = activeWeapon;
+            reply.ActiveWeapon = ToWeapon(weapon);
         }
 
-        reply.Consumables.AddRange(inventory.Consumables.Select(MapConsumable));
-        reply.EquipmentModifiers.AddRange(
-            inventory.EquipmentModifiers.Select(MapEquipmentModifier)
-        );
+        reply.Consumables.AddRange(inventory.Consumables.Select(ToConsumable));
+        reply.EquipmentModifiers.AddRange(inventory.EquipmentModifiers.Select(ToEquipmentModifier));
         return reply;
     }
 
-    public override async Task<ConsumeCombatConsumableReply> ConsumeCombatConsumable(
-        ConsumeCombatConsumableRequest request,
-        ServerCallContext context
-    )
-    {
-        CombatConsumableConsumption result = await sender.Send<CombatConsumableConsumption>(
-            new ConsumeCombatConsumableCommand(
-                ParseId(request.HeroId, "hero_id"),
-                ParseId(request.RunId, "run_id"),
-                ParseId(request.RunItemId, "run_item_id"),
-                request.IdempotencyKey
-            ),
-            context.CancellationToken
-        );
-        return new ConsumeCombatConsumableReply
+    private static ConsumeCombatConsumableReply ToReply(ConsumeCombatConsumableResult result) =>
+        new()
         {
             RunItemId = result.RunItemId.ToString(),
             RemainingQuantity = result.RemainingQuantity,
         };
+
+    private static CombatWeapon ToWeapon(CombatWeaponView view)
+    {
+        var weapon = new CombatWeapon
+        {
+            RunItemId = view.RunItemId.ToString(),
+            ItemId = view.ItemId.ToString(),
+            Name = view.Name,
+            BaseDamage = view.BaseDamage,
+        };
+        if (view.ItemInstanceId is Guid instanceId)
+        {
+            weapon.ItemInstanceId = instanceId.ToString();
+        }
+
+        weapon.Modifiers.AddRange(view.Modifiers.Select(ToModifier));
+        return weapon;
     }
 
-    private static Guid ParseId(string value, string field) =>
-        Guid.TryParse(value, out Guid id)
-            ? id
-            : throw new RpcException(
-                new Status(StatusCode.InvalidArgument, $"{field} must be a GUID.")
-            );
-
-    private static CombatEquipmentModifier MapEquipmentModifier(CombatEquipmentModifierView view)
+    private static CombatEquipmentModifier ToEquipmentModifier(CombatEquipmentModifierView view)
     {
         var modifier = new CombatEquipmentModifier
         {
             ItemId = view.ItemId.ToString(),
             RunItemId = view.RunItemId.ToString(),
-            Modifier = MapModifier(view.Modifier),
+            Modifier = ToModifier(view.Modifier),
         };
         if (view.ItemInstanceId is Guid instanceId)
         {
@@ -98,29 +113,21 @@ public sealed class CombatInventoryGrpcService(ISender sender)
         return modifier;
     }
 
-    private static CombatConsumable MapConsumable(CombatConsumableView item)
+    private static CombatConsumable ToConsumable(CombatConsumableView view)
     {
         var consumable = new CombatConsumable
         {
-            RunItemId = item.RunItemId.ToString(),
-            ItemId = item.ItemId.ToString(),
-            Name = item.Name,
-            Category = item.Category,
-            Quantity = item.Quantity,
+            RunItemId = view.RunItemId.ToString(),
+            ItemId = view.ItemId.ToString(),
+            Name = view.Name,
+            Category = view.Category,
+            Quantity = view.Quantity,
         };
         consumable.Effects.AddRange(
-            item.Effects.Select(effect => new ConsumableEffect
+            view.Effects.Select(effect => new ConsumableEffect
             {
-                EffectCode = effect.EffectCode switch
-                {
-                    DomainEffectCode.RestoreHp => EffectCode.ConsumableEffectRestoreHp,
-                    DomainEffectCode.RestoreMana => EffectCode.ConsumableEffectRestoreMana,
-                    DomainEffectCode.RegenHp => EffectCode.ConsumableEffectRegenHp,
-                    DomainEffectCode.BuffAttack => EffectCode.ConsumableEffectBuffAttack,
-                    DomainEffectCode.BuffDefense => EffectCode.ConsumableEffectBuffDefense,
-                    _ => throw new ArgumentOutOfRangeException(nameof(effect)),
-                },
-                ValueType = MapModifierType(effect.ValueType),
+                EffectCode = ToEffectCode(effect.EffectCode),
+                ValueType = ToModifierType(effect.ValueType),
                 Value = (double)effect.Value,
                 DurationTurns = effect.DurationTurns,
             })
@@ -128,7 +135,18 @@ public sealed class CombatInventoryGrpcService(ISender sender)
         return consumable;
     }
 
-    private static WeaponModifier MapModifier(CombatModifierView modifier) =>
+    private static EffectCode ToEffectCode(DomainEffectCode code) =>
+        code switch
+        {
+            DomainEffectCode.RestoreHp => EffectCode.ConsumableEffectRestoreHp,
+            DomainEffectCode.RestoreMana => EffectCode.ConsumableEffectRestoreMana,
+            DomainEffectCode.RegenHp => EffectCode.ConsumableEffectRegenHp,
+            DomainEffectCode.BuffAttack => EffectCode.ConsumableEffectBuffAttack,
+            DomainEffectCode.BuffDefense => EffectCode.ConsumableEffectBuffDefense,
+            _ => throw new ArgumentOutOfRangeException(nameof(code), code, null),
+        };
+
+    private static WeaponModifier ToModifier(CombatModifierView modifier) =>
         new()
         {
             Stat = modifier.Stat switch
@@ -138,15 +156,21 @@ public sealed class CombatInventoryGrpcService(ISender sender)
                 CombatModifierStat.Speed => ModifierStat.Speed,
                 _ => throw new ArgumentOutOfRangeException(nameof(modifier)),
             },
-            Type = MapModifierType(modifier.Type),
+            Type = ToModifierType(modifier.Type),
             Value = (double)modifier.Value,
         };
 
-    private static ModifierType MapModifierType(CombatModifierType type) =>
+    private static ModifierType ToModifierType(CombatModifierType type) =>
         type switch
         {
             CombatModifierType.Flat => ModifierType.Flat,
             CombatModifierType.Percent => ModifierType.Percent,
             _ => throw new ArgumentOutOfRangeException(nameof(type)),
         };
+
+    private static Guid ParseGuid(string value, string field) =>
+        Guid.TryParse(value, out Guid guid) ? guid : throw Invalid($"{field} must be a GUID.");
+
+    private static RpcException Invalid(string detail) =>
+        new(new Status(StatusCode.InvalidArgument, detail));
 }

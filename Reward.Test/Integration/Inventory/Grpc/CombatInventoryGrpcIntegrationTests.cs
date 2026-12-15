@@ -14,7 +14,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task GetSnapshot_ConcurrentInitialReadsReturnOneSessionAndTheSameRunItems()
+    public async Task GetCombatInventorySnapshot_WithConcurrentInitialReads_CreatesOneSession()
     {
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
@@ -28,6 +28,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
             .ActiveWeapon.ItemInstanceId.Should()
             .Be(CombatInventorySeed.WeaponInstanceId.ToString());
         snapshot.ActiveWeapon.BaseDamage.Should().Be(20);
+        Guid.TryParse(snapshot.ActiveWeapon.RunItemId, out _).Should().BeTrue();
         snapshot
             .ActiveWeapon.Modifiers.Should()
             .BeEquivalentTo(
@@ -65,7 +66,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     }
 
     [Fact]
-    public async Task GetSnapshot_EmptyInventoryReturnsAbsentWeaponAndEmptyConsumables()
+    public async Task GetCombatInventorySnapshot_WithEmptyInventory_ReturnsEmptySnapshot()
     {
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
@@ -91,7 +92,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     }
 
     [Fact]
-    public async Task GetSnapshot_ClosedSessionReturnsFailedPrecondition()
+    public async Task GetCombatInventorySnapshot_WithClosedSession_ReturnsFailedPrecondition()
     {
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
@@ -107,7 +108,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     }
 
     [Fact]
-    public async Task Consume_DecrementsOnlyTheRunAndReplaysOriginalQuantityAfterExhaustion()
+    public async Task ConsumeCombatConsumable_WithExhaustedStack_ReplaysOriginalResult()
     {
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
@@ -143,7 +144,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     }
 
     [Fact]
-    public async Task Consume_RejectsWrongSessionAndKeyReuseForAnotherRunItem()
+    public async Task ConsumeCombatConsumable_WithWrongSessionOrItem_RejectsRequest()
     {
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
@@ -174,7 +175,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     }
 
     [Fact]
-    public async Task GetSnapshot_ContinuesToUseRunStateWhenPermanentPileIsRemoved()
+    public async Task GetCombatInventorySnapshot_WithRemovedPermanentPile_PreservesRunItem()
     {
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
@@ -197,7 +198,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
     }
 
     [Fact]
-    public async Task GetSnapshot_ReportsAllCatalogueEffectsOnInitialAndSubsequentReads()
+    public async Task GetCombatInventorySnapshot_WithCatalogueEffects_ReportsEffectsOnEveryRead()
     {
         await SeedAsync();
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
@@ -307,6 +308,72 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
         snapshot.Consumables.Single(item =>
             item.ItemId == CombatInventorySeed.PotionItemId.ToString()
         );
+
+    [Fact]
+    public async Task ConsumeCombatConsumable_WithSameKeyAcrossTwoHeroes_DebitsOnlyOneInventory()
+    {
+        await SeedAsync();
+        await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
+        RewardDbContext db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        Guid secondHeroId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        db.Inventories.Add(
+            new Reward.Domain.Entities.Inventory
+            {
+                Id = Guid.NewGuid(),
+                HeroId = secondHeroId,
+                ItemCapacity = Reward.Domain.Entities.Inventory.MaximumItemSlots,
+                PotionCapacity = Reward.Domain.Entities.Inventory.MaximumPotionSlots,
+                CreatedAt = now,
+                UpdatedAt = now,
+                ItemInstances =
+                [
+                    new Reward.Domain.Entities.ItemInstance
+                    {
+                        Id = Guid.NewGuid(),
+                        ItemId = CombatInventorySeed.PotionItemId,
+                        Quantity = 2,
+                        Status = Reward.Domain.Enums.ItemInstanceStatus.Available,
+                        CreatedAt = now,
+                        UpdatedAt = now,
+                    },
+                ],
+            }
+        );
+        await db.SaveChangesAsync(CancellationToken);
+
+        var client = Fixture.CreateCombatClient();
+        var first = ConsumeRequest(
+            TrainingPotion(await SnapshotAsync(client)).RunItemId,
+            "shared-across-heroes"
+        );
+        var second = ConsumeRequest(
+            TrainingPotion(await SnapshotAsync(client, secondHeroId)).RunItemId,
+            first.IdempotencyKey
+        );
+        second.HeroId = secondHeroId.ToString();
+
+        StatusCode[] statuses = await Task.WhenAll(TryConsumeAsync(first), TryConsumeAsync(second));
+
+        statuses.Should().BeEquivalentTo([StatusCode.OK, StatusCode.FailedPrecondition]);
+        int firstQuantity = TrainingPotion(await SnapshotAsync(client)).Quantity;
+        int secondQuantity = TrainingPotion(await SnapshotAsync(client, secondHeroId)).Quantity;
+        new[] { firstQuantity, secondQuantity }.Should().BeEquivalentTo([1, 2]);
+        (await db.RunConsumableUses.CountAsync(CancellationToken)).Should().Be(1);
+
+        async Task<StatusCode> TryConsumeAsync(ConsumeCombatConsumableRequest request)
+        {
+            try
+            {
+                await ConsumeAsync(client, request);
+                return StatusCode.OK;
+            }
+            catch (RpcException exception)
+            {
+                return exception.StatusCode;
+            }
+        }
+    }
 
     private async Task SeedAsync()
     {

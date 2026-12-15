@@ -23,13 +23,14 @@ public sealed class RunItemState
             ItemInstanceStatus.Available.ToCode(),
             StringComparison.OrdinalIgnoreCase
         )
-        && Item.Category.Label.ToUpperInvariant() is "POTION" or "VIAL";
+        && Item.Category.Label.TryToItemCategory() is ItemCategory category
+        && category.IsConsumable();
 
     public void Consume(DateTimeOffset now)
     {
         if (!IsAvailableConsumable)
         {
-            throw new RunInventoryException("The run item is not an available consumable.");
+            throw new ItemNotConsumableException("The run item is not an available consumable.");
         }
 
         Quantity--;

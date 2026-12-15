@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Reward.Domain.Entities;
+using Reward.Domain.Enums;
 using Reward.Infrastructure.Persistence;
 using Reward.Infrastructure.Persistence.Seeding;
 
@@ -109,6 +110,7 @@ public sealed class DataSeederTests
         ];
         List<ItemEffect> effects = await context.ItemEffects.ToListAsync(token);
         effects.Select(effect => effect.ItemId).Should().BeEquivalentTo(expectedIds);
+        effects.Should().OnlyContain(effect => effect.ValueType == CombatModifierType.Percent);
 
         List<LootTable> tables = await context
             .LootTables.Include(table => table.RarityRules)

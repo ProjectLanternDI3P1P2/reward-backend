@@ -1,35 +1,41 @@
 # Inventaire de combat Rewards
 
-`reward_combat_v1.proto` ajoute `RewardCombatService`. Combat fournit les UUID `hero_id` et `run_id` ? chaque appel. Au premier snapshot, Rewards copie les piles et les slots permanents dans une session du run, puis lit cette session pour les snapshots suivants. Une session ferm?e produit `FAILED_PRECONDITION`. Un h?ros dont l?inventaire est absent produit `NOT_FOUND`.
+`reward_combat_v1.proto` ajoute `RewardCombatService`. Combat fournit les UUID `hero_id` et `run_id` à chaque appel. Au premier snapshot, Rewards copie les piles et les slots permanents dans une session du run, puis lit cette session pour les snapshots suivants. Une session fermée produit `FAILED_PRECONDITION`. Un héros dont l’inventaire est absent produit `NOT_FOUND`.
 
-Les deux RPC prennent le m?me verrou PostgreSQL sur l?inventaire du h?ros dans leur transaction MediatR. La transaction utilise `READ COMMITTED` pour voir la session cr??e par un appel concurrent apr?s l?attente du verrou. Chaque agr?gat est lu dans une seule requ?te SQL pour obtenir ensemble les piles, slots et donn?es de catalogue. Les index uniques existants prot?gent la paire inventaire/run et la relation snapshot/session. Les snapshots conservent les UUID des instances d?origine sans bloquer leur suppression dans l?inventaire permanent. Apr?s suppression d?une instance r?f?renc?e, un retour ? l?ancien sch?ma exige de traiter les r?f?rences historiques avant de r?tablir les cl?s ?trang?res.
+Les deux RPC prennent le même verrou PostgreSQL sur l’inventaire du héros dans leur transaction MediatR. La transaction utilise `READ COMMITTED` pour voir la session créée par un appel concurrent après l’attente du verrou. Chaque agrégat est lu dans une seule requête SQL pour obtenir ensemble les piles, slots et données du catalogue. Les index uniques protègent la paire inventaire/run et la relation snapshot/session. Les snapshots conservent les UUID des instances d’origine sans bloquer leur suppression dans l’inventaire permanent. Après suppression d’une instance référencée, un retour à l’ancien schéma exige de traiter les références historiques avant de rétablir les clés étrangères.
 
-`active_weapon` est pr?sent lorsque le slot `RIGHT_HAND` contient une arme. `base_damage` est le d?g?t brut du catalogue, avec z?ro par d?faut pour les objets sans valeur configur?e, y compris les armes ant?rieures ? la migration. Les modificateurs Combat acceptent `ATTACK`, `DEFENSE`, `SPEED`, `FLAT` et `PERCENT`. Les autres cha?nes de catalogue sont ignor?es par ce contrat. `value` est un `double` de transport pour une valeur d?cimale du catalogue. `PERCENT` utilise les points de pourcentage (10 = +10 %). L?arme ? deux mains appara?t une fois. Les modificateurs du reste de l??quipement portent les identifiants de leur objet.
+`active_weapon` est présent lorsque le slot `RIGHT_HAND` contient une arme. `base_damage` est le dégât brut du catalogue, avec zéro par défaut pour les objets sans valeur configurée, y compris les armes antérieures à la migration. Les modificateurs Combat acceptent les statistiques `ATTACK`, `DEFENSE` et `SPEED`, ainsi que les types `FLAT` et `PERCENT`. Rewards ignore les autres chaînes du catalogue. `value` est un `double` de transport pour une valeur décimale du catalogue. `PERCENT` utilise les points de pourcentage (10 = +10 %). L’arme à deux mains apparaît une fois. Le message `WeaponModifier` décrit les modificateurs de l’arme active et ceux des autres pièces d’équipement. Les modificateurs du reste de l’équipement portent les identifiants de leur objet.
 
-Le snapshot renvoie les potions et fioles disponibles dont la quantit? est positive. `ConsumeCombatConsumable` prend le `run_item_id` et une cl? d?idempotence globale d?au plus 200 caract?res. La consommation d?bite uniquement la pile du run. Un rejeu identique renvoie la quantit? apr?s l?op?ration initiale, y compris apr?s ?puisement ou fermeture du run. R?utiliser la cl? pour une autre session ou pile produit `FAILED_PRECONDITION`. Combat applique les effets et calcule les statistiques et d?g?ts finaux.
+Un snapshot persistant sans session produit `FAILED_PRECONDITION`. Les slots ne peuvent désigner qu’une pile chargée dans la même session. Le journal de consommation conserve un identifiant historique de pile pour le rejeu. La consommation verrouille d’abord l’inventaire, puis la clé de consommation avec un verrou consultatif PostgreSQL dédié.
 
-Le client Player actuel v?rifie la participation ? partir d?un identifiant utilisateur externe. Il ne r?sout pas la participation par h?ros, donc le couple h?ros/run doit provenir d?un appelant serveur de confiance. La synchronisation de fin de run vers l?inventaire permanent, le cycle de vie des sessions et les changements d??quipement pendant le run restent hors p?rim?tre.
+Le snapshot renvoie les potions et fioles disponibles dont la quantité est positive. `ConsumeCombatConsumable` prend le `run_item_id` et une clé d’idempotence globale d’au plus 200 caractères. La consommation débite uniquement la pile du run. Un rejeu identique renvoie la quantité après l’opération initiale, y compris après épuisement ou fermeture du run. Réutiliser la clé pour une autre session ou pile produit `FAILED_PRECONDITION`. Combat applique les effets et calcule les statistiques et dégâts finaux.
 
-## Fixture de d?veloppement
+Le client Player actuel vérifie la participation à partir d’un identifiant utilisateur externe. Le couple héros/run doit donc provenir d’un appelant serveur de confiance. La synchronisation de fin de run vers l’inventaire permanent, le cycle de vie des sessions et les changements d’équipement pendant le run restent hors périmètre.
 
-| Donn?e | UUID |
+## Données de développement
+
+Le catalogue, les effets, les tables de butin et leurs dégâts de base sont fournis par le seed Development. `--migrate` applique uniquement le schéma selon l’ADR-0036. Le chargement de ces données en production est hors périmètre. `active_weapon.run_item_id` identifie la pile équipée dans le run, même lorsqu’elle n’a pas d’instance permanente.
+
+## Fixture de développement
+
+| Donnée | UUID |
 | --- | --- |
-| H?ros | `cb000000-0000-4000-8000-000000000001` |
-| Run ? transmettre au premier appel | `cb000000-0000-4000-8000-000000000002` |
-| Instance de l?arme | `cb000000-0000-4000-8000-000000000003` |
+| Héros | `cb000000-0000-4000-8000-000000000001` |
+| Run à transmettre au premier appel | `cb000000-0000-4000-8000-000000000002` |
+| Instance de l’arme | `cb000000-0000-4000-8000-000000000003` |
 | Instance permanente de la Training potion | `cb000000-0000-4000-8000-000000000004` |
 | Arme catalogue | `cb000000-0000-4000-8000-000000000005` |
 | Training potion au catalogue | `cb000000-0000-4000-8000-000000000006` |
 
-L?arme de la fixture poss?de 20 d?g?ts bruts, +3 ATTACK FLAT et +10 % ATTACK PERCENT. La potion poss?de deux unit?s. La fixture conserve cette potion sans effet pour v?rifier le cas d?une liste vide. Elle comprend aussi deux Health potions (instance `cb000000-0000-4000-8000-000000000021`) et une Strength vial (instance `cb000000-0000-4000-8000-000000000022`). Le premier snapshot cr?e leurs ?tats de run et retourne l?UUID de pile ? utiliser pour la consommation. Pour voir les nouvelles piles dans une base de d?veloppement o? la fixture a d?j? ouvert son run, transmettre un nouveau `run_id`.
+L’arme de la fixture possède 20 dégâts bruts, +3 ATTACK FLAT et +10 % ATTACK PERCENT. La Training potion possède deux unités et permet de vérifier le cas d’une liste d’effets vide. La fixture comprend aussi deux Health potions (instance `cb000000-0000-4000-8000-000000000021`) et une Strength vial (instance `cb000000-0000-4000-8000-000000000022`). Le premier snapshot crée leurs états de run et retourne l’UUID de pile à utiliser pour la consommation. Pour voir les nouvelles piles dans une base de développement où la fixture a déjà ouvert son run, transmettre un nouveau `run_id`.
 
 ## Effets des consommables
 
-Le snapshot renvoie `effects` sur chaque consommable. La liste est vide pour les objets sans effet configur?. Rewards d?crit les effets du catalogue et Combat applique les r?gles. `FLAT` exprime une quantit? fixe. `PERCENT` utilise les points de pourcentage (25 = 25 %). Pour `RESTORE_HP`, `RESTORE_MANA` et `REGEN_HP`, le pourcentage porte sur les PV ou le mana **maximum**. Un effet dure `duration_turns` tours. Z?ro indique un effet imm?diat. La r?g?n?ration applique la valeur indiqu?e **? chaque tour**.
+Le snapshot renvoie `effects` sur chaque consommable. La liste est vide pour les objets sans effet configuré. Rewards décrit les effets du catalogue et Combat applique les règles. `FLAT` exprime une quantité fixe. `PERCENT` utilise les points de pourcentage (25 = 25 %). Pour `RESTORE_HP`, `RESTORE_MANA` et `REGEN_HP`, le pourcentage porte sur les PV ou le mana **maximum**. Un effet dure `duration_turns` tours. Zéro indique un effet immédiat. La régénération applique la valeur indiquée **à chaque tour**.
 
-Les noms suivent l?anglais du catalogue de d?veloppement.
+Les noms suivent l’anglais du catalogue de développement.
 
-| UUID catalogue | Nom | Cat?gorie | Raret? | Effet | Valeur | Tours | Poids dans sa raret? |
+| UUID catalogue | Nom | Catégorie | Rareté | Effet | Valeur | Tours | Poids dans sa rareté |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `cb000000-0000-4000-8000-000000000011` | Health potion | POTION | Common | RESTORE_HP | PERCENT 25 | 0 | 4 |
 | `cb000000-0000-4000-8000-000000000012` | Mana potion | POTION | Common | RESTORE_MANA | PERCENT 25 | 0 | 4 |
@@ -37,4 +43,4 @@ Les noms suivent l?anglais du catalogue de d?veloppement.
 | `cb000000-0000-4000-8000-000000000014` | Strength vial | VIAL | Uncommon | BUFF_ATTACK | PERCENT 20 | 3 | 1 |
 | `cb000000-0000-4000-8000-000000000015` | Protection vial | VIAL | Rare | BUFF_DEFENSE | PERCENT 20 | 3 | 1 |
 
-Le seed de d?veloppement ajoute les cinq entr?es aux coffres (?tages 1 ? 4, difficult?s NORMAL et HARD) et aux tables MONSTER et BOSS. Pour `GrantEnemyLoot`, utiliser la table MONSTER `cb000000-0000-4000-8000-000000000031` ou BOSS `cb000000-0000-4000-8000-000000000032`. Le tirage suppl?mentaire garanti du boss continue ? s?lectionner un ?quipement de raret? Rare ou sup?rieure. Les effets rejoignent le snapshot d?s lors que la pile fait partie de l?inventaire du run. Les commandes existantes d?attribution cr?ditent l?inventaire permanent. Les gains survenus apr?s l?ouverture d?un run n?cessitent un flux d?di? pour rejoindre une session d?j? ouverte.
+Le seed de développement ajoute les cinq entrées aux coffres (étages 1 à 4, difficultés NORMAL et HARD) et aux tables MONSTER et BOSS. Pour `GrantEnemyLoot`, utiliser la table MONSTER `cb000000-0000-4000-8000-000000000031` ou BOSS `cb000000-0000-4000-8000-000000000032`. Le tirage supplémentaire garanti du boss continue à sélectionner un équipement de rareté Rare ou supérieure. Les effets rejoignent le snapshot dès lors que la pile fait partie de l’inventaire du run. Les commandes existantes d’attribution créditent l’inventaire permanent. Les gains survenus après l’ouverture d’un run nécessitent un flux dédié pour rejoindre une session déjà ouverte.

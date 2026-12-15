@@ -67,12 +67,12 @@ public sealed class CombatInventoryRepository(RewardDbContext dbContext)
                 cancellationToken
             );
 
-    public Task<InventorySnapshot?> GetSnapshotAsync(
+    public Task<bool> SnapshotExistsAsync(
         Guid inventoryId,
         Guid runId,
         CancellationToken cancellationToken
     ) =>
-        dbContext.InventorySnapshots.SingleOrDefaultAsync(
+        dbContext.InventorySnapshots.AnyAsync(
             x => x.InventoryId == inventoryId && x.RunId == runId,
             cancellationToken
         );
@@ -85,9 +85,11 @@ public sealed class CombatInventoryRepository(RewardDbContext dbContext)
         CancellationToken cancellationToken
     )
     {
-        // The key is global, so a lock on one hero's inventory cannot serialize all its retries.
+        // Always lock the hero inventory first, then the global consumption key.
+        // Keep this advisory namespace separate from other Rewards operations.
+        string lockKey = $"run-consumable:{key}";
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))",
+            $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
             cancellationToken
         );
         return await dbContext.RunConsumableUses.FindAsync([key], cancellationToken);

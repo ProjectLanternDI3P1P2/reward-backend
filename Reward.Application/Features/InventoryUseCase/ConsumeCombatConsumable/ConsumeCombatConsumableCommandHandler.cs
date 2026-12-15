@@ -4,24 +4,26 @@ using Reward.Domain.Exceptions;
 using Reward.Domain.Repositories;
 using Reward.Domain.Services;
 
-namespace Reward.Application.Features.InventoryUseCase.CombatInventory;
+namespace Reward.Application.Features.InventoryUseCase.ConsumeCombatConsumable;
 
 public sealed class ConsumeCombatConsumableCommandHandler(
     ICombatInventoryRepository repository,
     IClock clock
-) : IRequestHandler<ConsumeCombatConsumableCommand, CombatConsumableConsumption>
+) : IRequestHandler<ConsumeCombatConsumableCommand, ConsumeCombatConsumableResult>
 {
-    public async Task<CombatConsumableConsumption> Handle(
+    public async Task<ConsumeCombatConsumableResult> Handle(
         ConsumeCombatConsumableCommand request,
         CancellationToken cancellationToken
     )
     {
         Guid inventoryId =
             await repository.LockInventoryAsync(request.HeroId, cancellationToken)
-            ?? throw new KeyNotFoundException("Hero inventory not found.");
+            ?? throw new KeyNotFoundException(
+                $"Inventory for hero '{request.HeroId}' was not found."
+            );
         RunInventorySession session =
             await repository.GetSessionAsync(inventoryId, request.RunId, cancellationToken)
-            ?? throw new RunInventoryException("The hero has no inventory session for this run.");
+            ?? throw new RunInventorySessionNotFoundException(request.HeroId, request.RunId);
 
         RunConsumableUse? existing = await repository.LockAndGetUseAsync(
             request.IdempotencyKey,
@@ -34,25 +36,23 @@ public sealed class ConsumeCombatConsumableCommandHandler(
                 || existing.RunItemStateId != request.RunItemId
             )
             {
-                throw new RunInventoryException(
-                    "The idempotency key belongs to a different consumption."
-                );
+                throw new ConsumptionIdempotencyKeyConflictException();
             }
 
-            return new CombatConsumableConsumption(
+            return new ConsumeCombatConsumableResult(
                 existing.RunItemStateId,
-                existing.RemainingQuantity
+                existing.RemainingQuantity,
+                AlreadyConsumed: true
             );
         }
 
         session.EnsureActive();
         RunItemState item =
             session.ItemStates.SingleOrDefault(x => x.Id == request.RunItemId)
-            ?? throw new RunInventoryException("The run item does not belong to this session.");
+            ?? throw new RunItemNotInSessionException(request.RunItemId, session.Id);
         DateTimeOffset now = clock.UtcNow;
         item.Consume(now);
         session.UpdatedAt = now;
-
         repository.AddUse(
             new RunConsumableUse
             {
@@ -63,6 +63,6 @@ public sealed class ConsumeCombatConsumableCommandHandler(
                 CreatedAt = now,
             }
         );
-        return new CombatConsumableConsumption(item.Id, item.Quantity);
+        return new ConsumeCombatConsumableResult(item.Id, item.Quantity, AlreadyConsumed: false);
     }
 }

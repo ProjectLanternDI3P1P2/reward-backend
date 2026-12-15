@@ -11,6 +11,7 @@ public partial class AddCombatRunInventory : Migration
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        // Snapshots keep original instance IDs as historical data after permanent inventory deletion.
         migrationBuilder.DropForeignKey(
             name: "FK_equipment_snapshot_item_instance_item_instance_id",
             table: "equipment_snapshot"
@@ -103,6 +104,8 @@ public partial class AddCombatRunInventory : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // Old FKs cannot be restored once a referenced instance has been deleted.
+        // Use a forward fix or restore a compatible backup before downgrading the schema (ADR-0036).
         migrationBuilder.DropForeignKey(
             name: "FK_run_item_state_item_instance_item_instance_id",
             table: "run_item_state"

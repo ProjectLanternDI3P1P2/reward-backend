@@ -430,8 +430,9 @@ namespace Reward.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("duration_turns");
 
-                    b.Property<int>("EffectCode")
-                        .HasColumnType("integer")
+                    b.Property<string>("EffectCode")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("effect_code");
 
                     b.Property<Guid>("ItemId")
@@ -443,8 +444,9 @@ namespace Reward.Infrastructure.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("value");
 
-                    b.Property<int>("ValueType")
-                        .HasColumnType("integer")
+                    b.Property<string>("ValueType")
+                        .IsRequired()
+                        .HasColumnType("text")
                         .HasColumnName("value_type");
 
                     b.HasKey("Id");
@@ -453,7 +455,7 @@ namespace Reward.Infrastructure.Migrations
 
                     b.ToTable("item_effect", null, t =>
                         {
-                            t.HasCheckConstraint("ck_item_effect_valid", "(effect_code IN (1, 2) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns = 0)\nOR (effect_code IN (3, 4, 5) AND value_type IN (1, 2) AND value > 0 AND value <> 'NaN'::numeric AND duration_turns > 0)");
+                            t.HasCheckConstraint("ck_item_effect_valid", "value_type IN ('FLAT', 'PERCENT') AND value > 0 AND value <> 'NaN'::numeric\nAND ((effect_code IN ('RESTORE_HP', 'RESTORE_MANA') AND duration_turns = 0)\n     OR (effect_code IN ('REGEN_HP', 'BUFF_ATTACK', 'BUFF_DEFENSE') AND duration_turns > 0))");
                         });
                 });
 
