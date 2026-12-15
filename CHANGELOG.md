@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.5.0...v1.6.0) (2026-12-15)
+
+
+### Added
+
+* **reward:** persist one XP roll per winning combat ([3746ea0](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/3746ea0862ccea4e3aed866e4f1d53bcc694dcb7))
+
 ## [1.5.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.4.1...v1.5.0) (2026-12-15)
 
 
