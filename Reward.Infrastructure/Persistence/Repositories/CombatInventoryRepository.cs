@@ -20,6 +20,27 @@ public sealed class CombatInventoryRepository(RewardDbContext dbContext)
         return inventories.SingleOrDefault()?.Id;
     }
 
+    public async Task<Guid> CreateInventoryAsync(
+        Inventory inventory,
+        CancellationToken cancellationToken
+    )
+    {
+        // There is no row to lock yet: serialize the first creation on the hero instead.
+        string lockKey = $"inventory:{inventory.HeroId}";
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
+            cancellationToken
+        );
+        if (await LockInventoryAsync(inventory.HeroId, cancellationToken) is { } existingId)
+        {
+            return existingId;
+        }
+
+        dbContext.Inventories.Add(inventory);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return inventory.Id;
+    }
+
     public Task<Inventory> LoadInventoryAsync(
         Guid inventoryId,
         CancellationToken cancellationToken
