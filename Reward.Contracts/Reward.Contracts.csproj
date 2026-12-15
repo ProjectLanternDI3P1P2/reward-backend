@@ -9,8 +9,8 @@
     <PackageId>Reward.Contracts</PackageId>
     <Description>Public Protocol Buffers and generated gRPC types exposed by the Reward service.</Description>
     <PackageTags>grpc;protobuf;contracts</PackageTags>
-    <PackageProjectUrl>https://github.com/ProjectLanternDI3P1P2/dotnet-backend-template</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/ProjectLanternDI3P1P2/dotnet-backend-template.git</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/ProjectLanternDI3P1P2/reward-backend</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/ProjectLanternDI3P1P2/reward-backend.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
