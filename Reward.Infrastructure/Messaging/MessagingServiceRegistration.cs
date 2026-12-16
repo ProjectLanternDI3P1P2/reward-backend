@@ -15,8 +15,9 @@ public static class MessagingServiceRegistration
     )
     {
         // Bind and validate broker settings once during service startup.
-        RabbitMqOptions options =
-            configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>()
+        RabbitMqOptions options = configuration
+            .GetSection(RabbitMqOptions.SectionName)
+            .Get<RabbitMqOptions>()
             ?? new RabbitMqOptions();
         Validate(options);
         services.AddSingleton(Options.Create(options));

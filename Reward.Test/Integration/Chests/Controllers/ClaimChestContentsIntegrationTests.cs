@@ -20,6 +20,26 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
     : ChestControllerTestBase(fixture)
 {
     [Fact]
+    public async Task OnlyTheFirstOpenerCanClaimEvenAfterAReplayByAnotherParticipant()
+    {
+        Guid hero = Guid.NewGuid();
+        Guid other = Guid.NewGuid();
+        Guid run = Guid.NewGuid();
+        Guid chest = Guid.NewGuid();
+        await SeedInventoryAndLootTableAsync(hero, isPotionCapacityFull: false);
+        await GenerateChestLootAsync(run, chest, null);
+        (await ClaimAsync(other, run, chest)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await GenerateChestLootAsync(run, chest, hero);
+        var replay = await GenerateChestLootAsync(run, chest, other);
+        replay.OpenerHeroId.Should().Be(hero);
+        (await ClaimAsync(other, run, chest)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await CountItemInstancesAsync()).Should().Be(0);
+        (await ClaimAsync(hero, run, chest)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await GenerateChestLootAsync(run, chest, other)).State.Should().Be("EMPTY");
+        (await ClaimAsync(other, run, chest)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task ClaimContents_WhenChestIsFilled_TransfersEveryRewardAndEmptiesTheChest()
     {
         // Arrange
@@ -27,7 +47,7 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
         Guid dungeonRunId = Guid.NewGuid();
         Guid chestId = Guid.NewGuid();
         await SeedInventoryAndLootTableAsync(heroId, isPotionCapacityFull: false);
-        GenerateChestLootResult loot = await GenerateChestLootAsync(dungeonRunId, chestId);
+        GenerateChestLootResult loot = await GenerateChestLootAsync(dungeonRunId, chestId, heroId);
 
         // Act
         HttpResponseMessage response = await ClaimAsync(heroId, dungeonRunId, chestId);
@@ -72,7 +92,7 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
         Guid dungeonRunId = Guid.NewGuid();
         Guid chestId = Guid.NewGuid();
         await SeedInventoryAndLootTableAsync(heroId, isPotionCapacityFull: false);
-        await GenerateChestLootAsync(dungeonRunId, chestId);
+        await GenerateChestLootAsync(dungeonRunId, chestId, heroId);
         HttpResponseMessage firstResponse = await ClaimAsync(heroId, dungeonRunId, chestId);
         int itemInstanceCountAfterFirstClaim = await CountItemInstancesAsync();
 
@@ -99,7 +119,7 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
         Guid dungeonRunId = Guid.NewGuid();
         Guid chestId = Guid.NewGuid();
         await SeedInventoryAndLootTableAsync(heroId, isPotionCapacityFull: true);
-        GenerateChestLootResult loot = await GenerateChestLootAsync(dungeonRunId, chestId);
+        GenerateChestLootResult loot = await GenerateChestLootAsync(dungeonRunId, chestId, heroId);
 
         // Act
         HttpResponseMessage response = await ClaimAsync(heroId, dungeonRunId, chestId);
@@ -151,6 +171,7 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
         await SeedInventoryAsync(heroId, itemCapacity: 2, potionCapacity: 1);
         Guid occupyingItemId = await SeedInventoryItemAsync(heroId, "SWORD");
         Guid rewardId = await SeedChestAsync(
+            heroId,
             dungeonRunId,
             chestId,
             new LootSpec("SWORD", Stackable: false, Quantity: 2)
@@ -187,6 +208,7 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
         Guid chestId = Guid.NewGuid();
         await SeedInventoryAsync(heroId, itemCapacity: 2, potionCapacity: 1);
         Guid rewardId = await SeedChestAsync(
+            heroId,
             dungeonRunId,
             chestId,
             new LootSpec("SWORD", Stackable: false, Quantity: 2),
@@ -213,6 +235,7 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
         Guid chestId = Guid.NewGuid();
         await SeedInventoryAsync(heroId, itemCapacity: 2, potionCapacity: 1);
         Guid rewardId = await SeedChestAsync(
+            heroId,
             dungeonRunId,
             chestId,
             new LootSpec("SWORD", Stackable: false, Quantity: 1)
@@ -242,11 +265,13 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
         Guid secondChestId = Guid.NewGuid();
         await SeedInventoryAsync(heroId, itemCapacity: 1, potionCapacity: 1);
         Guid firstRewardId = await SeedChestAsync(
+            heroId,
             dungeonRunId,
             firstChestId,
             new LootSpec("SWORD", Stackable: false, Quantity: 1)
         );
         Guid secondRewardId = await SeedChestAsync(
+            heroId,
             dungeonRunId,
             secondChestId,
             new LootSpec("SWORD", Stackable: false, Quantity: 1)
@@ -303,13 +328,21 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
     // Fills the chest through the real chest loot generation, as the Dungeon service would.
     private async Task<GenerateChestLootResult> GenerateChestLootAsync(
         Guid dungeonRunId,
-        Guid chestId
+        Guid chestId,
+        Guid? heroId
     )
     {
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
         ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
         return await sender.Send<GenerateChestLootResult>(
-            new GenerateChestLootCommand(Guid.NewGuid(), dungeonRunId, chestId, 1, "NORMAL"),
+            new GenerateChestLootCommand(
+                Guid.NewGuid(),
+                dungeonRunId,
+                chestId,
+                1,
+                "NORMAL",
+                heroId
+            ),
             TestContext.Current.CancellationToken
         );
     }
@@ -441,7 +474,12 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    private async Task<Guid> SeedChestAsync(Guid dungeonRunId, Guid chestId, params LootSpec[] loot)
+    private async Task<Guid> SeedChestAsync(
+        Guid heroId,
+        Guid dungeonRunId,
+        Guid chestId,
+        params LootSpec[] loot
+    )
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
@@ -535,6 +573,7 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
                 CommandId = Guid.NewGuid(),
                 DungeonRunId = dungeonRunId,
                 ChestId = chestId,
+                OpenerHeroId = heroId,
                 LootTable = table,
                 Floor = 1,
                 Difficulty = "NORMAL",

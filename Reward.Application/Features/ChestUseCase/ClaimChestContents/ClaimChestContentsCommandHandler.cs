@@ -28,19 +28,21 @@ public sealed class ClaimChestContentsCommandHandler(
             cancellationToken
         );
 
-        ChestLootGeneration generation =
-            await chestLootRepository.GetGenerationAsync(
-                request.DungeonRunId,
-                request.ChestId,
-                cancellationToken
-            )
+        ChestLootGeneration generation = await chestLootRepository.GetGenerationAsync(
+            request.DungeonRunId,
+            request.ChestId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Chest '{request.ChestId}' of run '{request.DungeonRunId}' was not found."
             );
         RewardEntity reward = generation.Reward;
 
-        // Loot is generated without a recipient and the hero who claims it becomes its
-        // owner, so a reward that already has a hero means the chest is empty.
+        // Ownership of a hero alone is insufficient. Only the original opener may
+        // collect or replay a claim, even after a timeout or a failed capacity check.
+        if (generation.OpenerHeroId != request.HeroId)
+            throw new KeyNotFoundException("Chest unavailable for this hero.");
+
         if (reward.HeroId != Guid.Empty)
         {
             chestLootRepository.AddOutboxMessage(
@@ -61,21 +63,23 @@ public sealed class ClaimChestContentsCommandHandler(
             );
         }
 
-        Inventory inventory =
-            await inventoryRepository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
-            ?? throw new KeyNotFoundException(
-                $"Inventory for hero '{request.HeroId}' was not found."
-            );
+        // Nothing else creates a hero's bag: the first chest the hero claims does, with the
+        // game's full capacities. Without it a new hero could never keep any loot.
+        DateTimeOffset now = clock.UtcNow;
+        Inventory inventory = await inventoryRepository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        ) ?? CreateInventory(request.HeroId, now);
 
         // Every reward must fit: the inventory throws on the first one that does not, and
         // the command transaction then rolls back so the chest keeps all its rewards.
-        DateTimeOffset now = clock.UtcNow;
         var itemInstances = new List<ItemInstance>();
         foreach (RewardItem rewardItem in reward.Items.OrderBy(rewardItem => rewardItem.ItemId))
         {
-            Item item =
-                await inventoryRepository.GetItemByIdAsync(rewardItem.ItemId, cancellationToken)
-                ?? throw new KeyNotFoundException($"Item '{rewardItem.ItemId}' was not found.");
+            Item item = await inventoryRepository.GetItemByIdAsync(
+                rewardItem.ItemId,
+                cancellationToken
+            ) ?? throw new KeyNotFoundException($"Item '{rewardItem.ItemId}' was not found.");
 
             List<ItemInstance> rewardInstances = CreateItemInstances(
                 reward,
@@ -123,6 +127,13 @@ public sealed class ClaimChestContentsCommandHandler(
                 .ToList(),
             false
         );
+    }
+
+    private Inventory CreateInventory(Guid heroId, DateTimeOffset now)
+    {
+        Inventory inventory = Inventory.CreateEmpty(heroId, now);
+        inventoryRepository.AddInventory(inventory);
+        return inventory;
     }
 
     // A stackable reward becomes one stack; any other reward takes one inventory

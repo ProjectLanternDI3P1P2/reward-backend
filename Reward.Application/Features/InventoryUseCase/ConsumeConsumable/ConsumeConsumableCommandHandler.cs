@@ -1,4 +1,5 @@
 using MediatR;
+using Reward.Application.Messaging;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
 using Reward.Domain.Exceptions;
@@ -28,8 +29,10 @@ public sealed class ConsumeConsumableCommandHandler(IInventoryRepository reposit
             );
         }
 
-        Inventory inventory =
-            await repository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
+        Inventory inventory = await repository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{request.HeroId}' was not found."
             );
@@ -47,10 +50,9 @@ public sealed class ConsumeConsumableCommandHandler(IInventoryRepository reposit
             );
         }
 
-        ItemInstance itemInstance =
-            inventory.ItemInstances.SingleOrDefault(instance =>
-                instance.Id == request.ItemInstanceId
-            )
+        ItemInstance itemInstance = inventory.ItemInstances.SingleOrDefault(instance =>
+            instance.Id == request.ItemInstanceId
+        )
             ?? throw new KeyNotFoundException(
                 $"Item instance '{request.ItemInstanceId}' was not found."
             );
@@ -95,6 +97,18 @@ public sealed class ConsumeConsumableCommandHandler(IInventoryRepository reposit
         }
 
         repository.AddConsumableUse(consumableUse);
+
+        // Committed with the consumption record (transactional outbox). Replays with the
+        // same idempotency key returned above, so the use is published exactly once.
+        repository.AddOutboxMessage(
+            InventoryOutboxMessages.CreateItemConsumed(
+                request.HeroId,
+                itemInstance,
+                request.IdempotencyKey,
+                remainingQuantity,
+                now
+            )
+        );
         return new ConsumeConsumableResult(itemInstance.Id, remainingQuantity, false);
     }
 }

@@ -4,11 +4,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Reward.Application.Observability;
 using Reward.Application.Ports;
 using Reward.Domain.Services;
 using Reward.Infrastructure.Grpc;
 using Reward.Infrastructure.Messaging;
 using Reward.Infrastructure.Persistence;
+using Reward.Infrastructure.Persistence.Seeding;
 using Reward.Infrastructure.PipelineBehavior;
 using Reward.Infrastructure.Services;
 
@@ -23,8 +25,9 @@ public static class InfrastructureServiceRegistration
         IConfiguration configuration
     )
     {
-        DatabaseOptions databaseOptions =
-            configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>()
+        DatabaseOptions databaseOptions = configuration
+            .GetSection(DatabaseOptions.SectionName)
+            .Get<DatabaseOptions>()
             ?? new DatabaseOptions();
 
         // Register process-wide stateless services before scoped persistence adapters.
@@ -35,10 +38,12 @@ public static class InfrastructureServiceRegistration
             .AddSingleton<LootSelectionService>()
             .AddSingleton<BossLootSelectionService>()
             .AddSingleton<IRandomSource, CryptoRandomSource>()
-            .AddSingleton<IHeroProfileClient, MockHeroProfileClient>()
+            // Outermost on purpose: the KPI reflects what the transaction actually committed.
+            .AddTransient(typeof(IPipelineBehavior<,>), typeof(InventoryMetricsBehavior<,>))
             .AddTransient(typeof(IPipelineBehavior<,>), typeof(CommandTransactionBehavior<,>))
             .AddEfConnection()
             .AddRepositories()
+            .AddHostedService<CatalogueInitializer>()
             .AddGrpcConfiguration(configuration)
             .AddMessaging(configuration);
     }
@@ -70,8 +75,7 @@ public static class InfrastructureServiceRegistration
 
     private static string GetConnectionString(DatabaseOptions databaseOptions)
     {
-        string connectionString =
-            databaseOptions.DefaultConnection
+        string connectionString = databaseOptions.DefaultConnection
             ?? throw new InvalidOperationException(
                 "ConnectionStrings:DefaultConnection is missing in the configuration."
             );

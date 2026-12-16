@@ -16,10 +16,9 @@ public static class GrpcServiceRegistration
         IConfiguration configuration
     )
     {
-        var options =
-            configuration
-                .GetSection(PlaceholderGrpcClientOptions.SectionName)
-                .Get<PlaceholderGrpcClientOptions>()
+        var options = configuration
+            .GetSection(PlaceholderGrpcClientOptions.SectionName)
+            .Get<PlaceholderGrpcClientOptions>()
             ?? new PlaceholderGrpcClientOptions();
 
         if (!Uri.TryCreate(options.Address, UriKind.Absolute, out _))
@@ -44,15 +43,15 @@ public static class GrpcServiceRegistration
         IConfiguration configuration
     )
     {
-        PlayerGrpcClientOptions options =
-            configuration
-                .GetSection(PlayerGrpcClientOptions.SectionName)
-                .Get<PlayerGrpcClientOptions>()
+        PlayerGrpcClientOptions options = configuration
+            .GetSection(PlayerGrpcClientOptions.SectionName)
+            .Get<PlayerGrpcClientOptions>()
             ?? new PlayerGrpcClientOptions();
 
         if (options.UseDevelopmentMock)
         {
             services.AddScoped<IPlayerParticipationClient, MockPlayerParticipationClient>();
+            services.AddScoped<IHeroProfileClient, MockHeroProfileClient>();
             return;
         }
 
@@ -73,6 +72,8 @@ public static class GrpcServiceRegistration
             .AddGrpcClient<RewardPlayerService.RewardPlayerServiceClient>(client =>
                 client.Address = new Uri(options.Address)
             )
-            .Services.AddScoped<IPlayerParticipationClient, PlayerParticipationGrpcClient>();
+            .Services.AddScoped<IPlayerParticipationClient, PlayerParticipationGrpcClient>()
+            // Same Player contract: ownership and profile of a hero (object-level authorization).
+            .AddScoped<IHeroProfileClient, PlayerHeroProfileGrpcClient>();
     }
 }

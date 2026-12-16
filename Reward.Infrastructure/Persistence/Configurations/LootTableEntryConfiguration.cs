@@ -10,13 +10,11 @@ public sealed class LootTableEntryConfiguration : IEntityTypeConfiguration<LootT
     public void Configure(EntityTypeBuilder<LootTableEntry> builder)
     {
         // Reject non-positive weights and invalid inclusive quantity ranges.
-        builder.ToTable(
-            "loot_table_entry",
-            table =>
-                table.HasCheckConstraint(
-                    "ck_loot_table_entry_quantities",
-                    "weight > 0 AND min_quantity > 0 AND max_quantity >= min_quantity"
-                )
+        builder.ToTable("loot_table_entry", table =>
+            table.HasCheckConstraint(
+                "ck_loot_table_entry_quantities",
+                "weight > 0 AND min_quantity > 0 AND max_quantity >= min_quantity"
+            )
         );
         // Map weighted entry fields to their existing schema names.
         builder.Property(x => x.Id).HasColumnName("id");

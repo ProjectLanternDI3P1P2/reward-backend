@@ -71,6 +71,77 @@ public sealed class GetHeroInventoryIntegrationTests(InventoryControllerFixture 
         );
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(
+            TestContext.Current.CancellationToken
+        );
+        body.GetProperty("code").GetString().Should().Be("INVENTORY_NOT_CREATED");
+    }
+
+    [Fact]
+    public async Task GetByHeroId_HeroOfAnotherPlayer_ReturnsNotFoundLikeAnUnknownHero()
+    {
+        Guid heroId = Guid.NewGuid();
+        await SeedInventoryAsync(heroId, Guid.NewGuid(), Guid.NewGuid());
+        HttpClient intruder = ClientAs(IntegrationHeroProfileClient.OtherUserId);
+
+        HttpResponseMessage response = await intruder.GetAsync(
+            $"/api/rewards/v1/heroes/{heroId}/inventory",
+            TestContext.Current.CancellationToken
+        );
+
+        // IDOR blocked: the inventory exists, but another player cannot even learn that.
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        string body = await response.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken
+        );
+        body.Should().NotContain("INVENTORY_NOT_CREATED");
+        body.Should().NotContain("Obsidian Blade").And.NotContain("Health Potion");
+    }
+
+    [Fact]
+    public async Task RemoveItem_HeroOfAnotherPlayer_IsRefusedAndTheItemStays()
+    {
+        Guid heroId = Guid.NewGuid();
+        Guid swordId = Guid.NewGuid();
+        await SeedInventoryAsync(heroId, swordId, Guid.NewGuid());
+        HttpClient intruder = ClientAs(IntegrationHeroProfileClient.OtherUserId);
+
+        HttpResponseMessage response = await intruder.DeleteAsync(
+            $"/api/rewards/v1/heroes/{heroId}/inventory/items/{swordId}",
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using IServiceScope scope = Fixture.Services.CreateScope();
+        RewardDbContext dbContext = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        dbContext.ItemInstances.Any(item => item.Id == swordId).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetByHeroId_WithoutGatewayIdentity_ReturnsUnauthorized()
+    {
+        Guid heroId = Guid.NewGuid();
+        await SeedInventoryAsync(heroId, Guid.NewGuid(), Guid.NewGuid());
+        HttpClient anonymous = ClientAs(null);
+
+        HttpResponseMessage response = await anonymous.GetAsync(
+            $"/api/rewards/v1/heroes/{heroId}/inventory",
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    private HttpClient ClientAs(string? userId)
+    {
+        HttpClient client = Fixture.HttpClient;
+        client.DefaultRequestHeaders.Remove("X-User-Id");
+        if (userId is not null)
+        {
+            client.DefaultRequestHeaders.Add("X-User-Id", userId);
+        }
+
+        return client;
     }
 
     private async Task SeedInventoryAsync(Guid heroId, Guid swordId, Guid potionId)

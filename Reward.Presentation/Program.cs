@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(
 );
 
 builder.ConfigureApi();
+builder.ConfigureTelemetry();
 
 builder.Services.AddInfrastructureServices(builder.Configuration).AddApplicationServices();
 

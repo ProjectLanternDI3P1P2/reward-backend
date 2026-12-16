@@ -1,4 +1,6 @@
 using MediatR;
+using Reward.Application.Authorization;
+using Reward.Application.Messaging;
 using Reward.Application.Ports;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
@@ -10,22 +12,23 @@ namespace Reward.Application.Features.InventoryUseCase.EquipItem;
 
 public sealed class EquipItemCommandHandler(
     IInventoryRepository repository,
-    IHeroProfileClient heroProfileClient,
+    HeroAccessContext heroAccess,
     IClock clock
 ) : IRequestHandler<EquipItemCommand>
 {
     public async Task Handle(EquipItemCommand request, CancellationToken cancellationToken)
     {
-        Inventory inventory =
-            await repository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
+        Inventory inventory = await repository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{request.HeroId}' was not found."
             );
 
-        ItemInstance itemInstance =
-            inventory.ItemInstances.SingleOrDefault(instance =>
-                instance.Id == request.ItemInstanceId
-            )
+        ItemInstance itemInstance = inventory.ItemInstances.SingleOrDefault(instance =>
+            instance.Id == request.ItemInstanceId
+        )
             ?? throw new KeyNotFoundException(
                 $"Item instance '{request.ItemInstanceId}' was not found."
             );
@@ -40,14 +43,23 @@ public sealed class EquipItemCommandHandler(
             throw new ItemUnavailableException("A listed item cannot be equipped.");
         }
 
-        HeroProfile hero = await heroProfileClient.GetByHeroIdAsync(
-            request.HeroId,
-            cancellationToken
-        );
+        // Equipping is a player action: the hero was verified as owned by the caller, with its
+        // level and classes, by HeroOwnershipBehavior. Without that verification, refuse.
+        HeroProfile hero =
+            heroAccess.VerifiedHero is { } verified && verified.HeroId == request.HeroId
+                ? verified
+                : throw new UnauthorizedException(
+                    "Equipping requires a player identity verified for this hero."
+                );
         ValidateHeroEligibility(itemInstance.Item, hero);
 
         ItemCategory category = itemInstance.Item.Category.Label.ToItemCategory();
-        IReadOnlyList<EquipmentSlotName> compatibleSlotNames = GetCompatibleSlotNames(category);
+        IReadOnlyList<EquipmentSlotName> compatibleSlotNames = category.GetCompatibleSlotNames();
+        if (compatibleSlotNames.Count == 0)
+        {
+            throw new ItemNotEquippableException("This item category cannot be equipped.");
+        }
+
         IReadOnlyList<EquipmentSlot> compatibleSlots =
             await repository.GetEquipmentSlotsByNamesAsync(
                 compatibleSlotNames.Select(slot => slot.ToCode()).ToList(),
@@ -58,12 +70,13 @@ public sealed class EquipItemCommandHandler(
             throw new InvalidOperationException("The required equipment slots are not configured.");
         }
 
-        EquipmentSlot requestedSlot =
-            compatibleSlots.SingleOrDefault(slot => slot.Id == request.SlotId)
+        EquipmentSlot requestedSlot = compatibleSlots.SingleOrDefault(slot =>
+            slot.Id == request.SlotId
+        )
             ?? throw new ItemNotEquippableException(
                 "The selected slot is not compatible with this item."
             );
-        IReadOnlyList<EquipmentSlot> targetSlots = IsTwoHanded(category)
+        IReadOnlyList<EquipmentSlot> targetSlots = category.IsTwoHanded()
             ? compatibleSlots
             : [requestedSlot];
 
@@ -110,6 +123,19 @@ public sealed class EquipItemCommandHandler(
 
         itemInstance.Status = ItemInstanceStatus.Equipped;
         itemInstance.UpdatedAt = now;
+
+        // Same transaction as the equipment rows: Combat and Leaderboard are told only
+        // about a change that was actually committed.
+        repository.AddOutboxMessage(
+            InventoryOutboxMessages.CreateEquipmentChanged(
+                request.HeroId,
+                itemInstance,
+                InventoryOutboxMessages.Equipped,
+                targetSlots.Select(slot => slot.Name),
+                displacedItems.Select(item => item.Id),
+                now
+            )
+        );
     }
 
     private static void ValidateHeroEligibility(Item item, HeroProfile hero)
@@ -127,27 +153,4 @@ public sealed class EquipItemCommandHandler(
             throw new ItemNotEquippableException("The hero class cannot equip this item.");
         }
     }
-
-    private static IReadOnlyList<EquipmentSlotName> GetCompatibleSlotNames(ItemCategory category) =>
-        category switch
-        {
-            // Match this before IsWeapon so a two-handed sword keeps both slots.
-            ItemCategory.TwoHandedSword =>
-            [
-                EquipmentSlotName.RightHand,
-                EquipmentSlotName.LeftHand,
-            ],
-            _ when category.IsWeapon() => [EquipmentSlotName.RightHand],
-            ItemCategory.Shield => [EquipmentSlotName.LeftHand],
-            ItemCategory.Armor => [EquipmentSlotName.Body],
-            ItemCategory.Ring or ItemCategory.Amulet =>
-            [
-                EquipmentSlotName.Jewelry1,
-                EquipmentSlotName.Jewelry2,
-            ],
-            _ => throw new ItemNotEquippableException("This item category cannot be equipped."),
-        };
-
-    private static bool IsTwoHanded(ItemCategory category) =>
-        category == ItemCategory.TwoHandedSword;
 }

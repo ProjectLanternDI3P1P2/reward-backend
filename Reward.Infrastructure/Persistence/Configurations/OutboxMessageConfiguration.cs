@@ -10,14 +10,11 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
     public void Configure(EntityTypeBuilder<OutboxMessage> builder)
     {
         // Prevent invalid retry or version state from entering the durable queue.
-        builder.ToTable(
-            "outbox_message",
-            table =>
-            {
-                table.HasCheckConstraint("ck_outbox_message_version", "version > 0");
-                table.HasCheckConstraint("ck_outbox_message_attempts", "attempts >= 0");
-            }
-        );
+        builder.ToTable("outbox_message", table =>
+        {
+            table.HasCheckConstraint("ck_outbox_message_version", "version > 0");
+            table.HasCheckConstraint("ck_outbox_message_attempts", "attempts >= 0");
+        });
 
         // Map the broker-neutral envelope and delivery bookkeeping.
         builder.Property(x => x.Id).HasColumnName("id");

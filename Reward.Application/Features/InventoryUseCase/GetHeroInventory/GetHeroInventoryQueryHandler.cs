@@ -19,6 +19,17 @@ public sealed class GetHeroInventoryQueryHandler(IInventoryRepository repository
             return null;
         }
 
+        IReadOnlyList<EquipmentSlot> configuredSlots =
+            await repository.GetEquipmentSlotsByNamesAsync(
+                ItemCategoryEquipmentExtensions.AllSlotCodes,
+                cancellationToken
+            ) ?? [];
+        Dictionary<Guid, EquipmentSlot> slotsById = configuredSlots.ToDictionary(slot => slot.Id);
+        Dictionary<string, EquipmentSlot> slotsByName = configuredSlots.ToDictionary(
+            slot => slot.Name,
+            StringComparer.OrdinalIgnoreCase
+        );
+
         List<InventoryItem> items = [];
         List<InventoryItem> consumables = [];
 
@@ -28,6 +39,11 @@ public sealed class GetHeroInventoryQueryHandler(IInventoryRepository repository
                 .ThenBy(itemInstance => itemInstance.Id)
         )
         {
+            ItemCategory? category = TryParseCategory(itemInstance.Item.Category.Label);
+            List<Equipment> heroEquipment = itemInstance
+                .Equipment.Where(equipment => equipment.HeroId == request.HeroId)
+                .ToList();
+
             InventoryItem item = new(
                 itemInstance.Id,
                 itemInstance.Item.Category.Label,
@@ -35,11 +51,38 @@ public sealed class GetHeroInventoryQueryHandler(IInventoryRepository repository
                 itemInstance.Item.Rarity.Label,
                 itemInstance.Status.ToCode(),
                 itemInstance.Quantity,
-                itemInstance.Equipment.Any(equipment => equipment.HeroId == request.HeroId),
+                heroEquipment.Count > 0,
                 itemInstance.Status == ItemInstanceStatus.Reserved
-            );
+            )
+            {
+                EquippedSlots = heroEquipment
+                    .Select(equipment =>
+                        slotsById.TryGetValue(equipment.SlotId, out EquipmentSlot? slot)
+                            ? ToSlot(slot)
+                            : null
+                    )
+                    .OfType<InventorySlot>()
+                    .ToList(),
+                CompatibleSlots = (category?.GetCompatibleSlotNames() ?? [])
+                    .Select(name =>
+                        slotsByName.TryGetValue(name.ToCode(), out EquipmentSlot? slot)
+                            ? ToSlot(slot)
+                            : null
+                    )
+                    .OfType<InventorySlot>()
+                    .ToList(),
+                Stats = (itemInstance.Item.Modifiers ?? [])
+                    .Where(itemModifier => itemModifier.Modifier is not null)
+                    .Select(itemModifier => new InventoryItemStat(
+                        itemModifier.Modifier.Stat,
+                        itemModifier.Modifier.Value,
+                        itemModifier.Modifier.Type
+                    ))
+                    .OrderBy(stat => stat.Stat, StringComparer.Ordinal)
+                    .ToList(),
+            };
 
-            if (IsConsumable(itemInstance.Item.Category.Label))
+            if (category?.IsConsumable() == true)
             {
                 consumables.Add(item);
             }
@@ -49,10 +92,32 @@ public sealed class GetHeroInventoryQueryHandler(IInventoryRepository repository
             }
         }
 
-        return new HeroInventory(inventory.HeroId, items, consumables);
+        InventoryCapacity capacity = new(
+            new CapacityUsage(
+                inventory.CountOccupiedSlots(potions: false),
+                inventory.GetCapacity(potions: false)
+            ),
+            new CapacityUsage(
+                inventory.CountOccupiedSlots(potions: true),
+                inventory.GetCapacity(potions: true)
+            )
+        );
+
+        return new HeroInventory(inventory.HeroId, items, consumables, capacity);
     }
 
-    private static bool IsConsumable(string categoryLabel) =>
-        Enum.TryParse(categoryLabel, ignoreCase: true, out ItemCategory category)
-        && category.IsConsumable();
+    private static InventorySlot ToSlot(EquipmentSlot slot) => new(slot.Id, slot.Name);
+
+    /// <summary>
+    /// Category labels are stored as codes such as <c>TWO_HANDED_SWORD</c>; unknown
+    /// catalogue categories are neither consumable nor equippable.
+    /// </summary>
+    private static ItemCategory? TryParseCategory(string categoryLabel) =>
+        Enum.TryParse(
+            categoryLabel.Replace("_", string.Empty),
+            ignoreCase: true,
+            out ItemCategory category
+        )
+            ? category
+            : null;
 }

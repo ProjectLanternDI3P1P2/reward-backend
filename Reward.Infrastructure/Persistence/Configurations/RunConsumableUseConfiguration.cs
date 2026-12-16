@@ -8,13 +8,11 @@ public sealed class RunConsumableUseConfiguration : IEntityTypeConfiguration<Run
 {
     public void Configure(EntityTypeBuilder<RunConsumableUse> builder)
     {
-        builder.ToTable(
-            "run_consumable_use",
-            table =>
-                table.HasCheckConstraint(
-                    "ck_run_consumable_use_remaining_quantity",
-                    "remaining_quantity >= 0"
-                )
+        builder.ToTable("run_consumable_use", table =>
+            table.HasCheckConstraint(
+                "ck_run_consumable_use_remaining_quantity",
+                "remaining_quantity >= 0"
+            )
         );
         builder.HasKey(x => x.IdempotencyKey);
         builder.Property(x => x.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(200);

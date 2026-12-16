@@ -1,6 +1,8 @@
 using System.Reflection;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using Reward.Application.Authorization;
+using Reward.Application.Observability;
 using Reward.Application.PipelineBehavior;
 
 namespace Reward.Application;
@@ -9,7 +11,11 @@ public static class ApplicationServiceRegistration
 {
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
-        return services.ConfigureMediatR().ConfigureFluentValidation();
+        return services
+            .AddScoped<HeroAccessContext>()
+            .AddSingleton<RewardMetrics>()
+            .ConfigureMediatR()
+            .ConfigureFluentValidation();
     }
 
     private static IServiceCollection ConfigureMediatR(this IServiceCollection services)
@@ -18,6 +24,7 @@ public static class ApplicationServiceRegistration
         {
             cf.RegisterServicesFromAssemblies(Assembly.GetExecutingAssembly());
             cf.AddOpenBehavior(typeof(ValidationBehavior<,>));
+            cf.AddOpenBehavior(typeof(HeroOwnershipBehavior<,>));
             cf.AddOpenBehavior(typeof(LoggingBehavior<,>));
         });
 

@@ -33,8 +33,10 @@ public sealed class GrantRewardCommandHandler(
             return AcknowledgeDuplicate(existing, request);
         }
 
-        Inventory inventory =
-            await inventoryRepository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
+        Inventory inventory = await inventoryRepository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{request.HeroId}' was not found."
             );
@@ -48,8 +50,10 @@ public sealed class GrantRewardCommandHandler(
         }
 
         string sourceName = request.SourceType.ToCode();
-        RewardSource source =
-            await rewardRepository.GetSourceByNameAsync(sourceName, cancellationToken)
+        RewardSource source = await rewardRepository.GetSourceByNameAsync(
+            sourceName,
+            cancellationToken
+        )
             ?? throw new InvalidOperationException(
                 $"The reward source '{sourceName}' is not configured."
             );
@@ -73,8 +77,7 @@ public sealed class GrantRewardCommandHandler(
 
         foreach (GrantRewardItem line in request.Items)
         {
-            Item item =
-                await inventoryRepository.GetItemByIdAsync(line.ItemId, cancellationToken)
+            Item item = await inventoryRepository.GetItemByIdAsync(line.ItemId, cancellationToken)
                 ?? throw new KeyNotFoundException($"Item '{line.ItemId}' was not found.");
 
             ItemInstance itemInstance = reward.CreditItem(inventory, item, line.Quantity, now);

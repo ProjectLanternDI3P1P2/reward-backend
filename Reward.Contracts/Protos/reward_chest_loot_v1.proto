@@ -15,6 +15,8 @@ message GenerateChestLootRequest {
   string chest_id = 3;
   int32 floor = 4;
   string difficulty = 5;
+  // Only Dungeon resolves this from the authenticated caller and the locked roster.
+  string opener_hero_id = 6;
 }
 
 message ChestLootReply {
@@ -25,6 +27,9 @@ message ChestLootReply {
   string difficulty = 5;
   bool already_generated = 6;
   repeated ChestLootItem items = 7;
+  // Stable across retries, even when a different participant opens the same chest.
+  string opener_hero_id = 8;
+  bool already_claimed = 9;
 }
 
 message ChestLootItem {
