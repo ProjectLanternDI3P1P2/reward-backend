@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.6.0...v1.7.0) (2026-12-16)
+
+
+### Added
+
+* **inventory:** give items stats, create the bag on the first chest claim ([03c5469](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/03c546974380aee9119e8a99a02ded58744478c4))
+
+
+### Fixed
+
+* **chest-loot:** create the loot catalogue when the API starts ([b21affe](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/b21affe17f5434e7b49f0cc9df53734db4ab625e))
+* **chest-loot:** reserve loot for the first authenticated opener ([a4daf46](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/a4daf468fbd76edd3f922c168f3967b2dc2f758f))
+
 ## [1.6.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.5.0...v1.6.0) (2026-12-15)
 
 
