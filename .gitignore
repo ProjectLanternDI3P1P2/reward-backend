@@ -20,3 +20,5 @@ appsettings.Local.json
 logs/
 *.log
 coverage.xml
+
+coverage.cobertura.xml
