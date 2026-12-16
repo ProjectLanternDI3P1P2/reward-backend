@@ -699,6 +699,177 @@ public sealed class GrantEnemyLootCommandHandlerTests
         withInvalidParticipant.Errors.Should().HaveCountGreaterThanOrEqualTo(3);
     }
 
+    [Fact]
+    public async Task Handle_Reservation_PersistsAPendingRewardWithReservedItems()
+    {
+        // Arrange
+        ActivityParticipant participant = CreateParticipant(ParticipationStatus.Active);
+        Inventory inventory = SetupInventory(participant.HeroId);
+        RewardEntity? addedReward = null;
+        rewardRepository
+            .Setup(repository => repository.Add(It.IsAny<RewardEntity>()))
+            .Callback<RewardEntity>(reward => addedReward = reward);
+
+        // Act
+        GrantEnemyLootResult result = await CreateHandler()
+            .Handle(
+                CreateCommand(participant) with
+                {
+                    Reserve = true,
+                },
+                TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        result.HeroLoots.Should().ContainSingle().Which.AlreadyGranted.Should().BeFalse();
+        addedReward.Should().NotBeNull();
+        addedReward!.Status.Should().Be(RewardStatus.Pending);
+        inventory.ItemInstances.Should().NotBeEmpty();
+        inventory
+            .ItemInstances.Should()
+            .OnlyContain(instance => instance.Status == ItemInstanceStatus.Reserved);
+    }
+
+    [Fact]
+    public async Task Handle_ReservationWithoutPlayerId_RecordsTheHeroWithoutPlayer()
+    {
+        // Arrange
+        var first = new ActivityParticipant(Guid.Empty, Guid.NewGuid(), ParticipationStatus.Active);
+        var second = new ActivityParticipant(Guid.Empty, Guid.NewGuid(), ParticipationStatus.Dead);
+        SetupInventory(first.HeroId);
+        SetupInventory(second.HeroId);
+        var addedRewards = new List<RewardEntity>();
+        rewardRepository
+            .Setup(repository => repository.Add(It.IsAny<RewardEntity>()))
+            .Callback<RewardEntity>(addedRewards.Add);
+
+        // Act
+        GrantEnemyLootResult result = await CreateHandler()
+            .Handle(
+                CreateCommand(first, second) with
+                {
+                    Reserve = true,
+                },
+                TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        result.HeroLoots.Should().HaveCount(2);
+        addedRewards.Should().HaveCount(2);
+        addedRewards.Should().OnlyContain(reward => reward.RecipientPlayerId == null);
+    }
+
+    [Fact]
+    public async Task Handle_ReservationReplayOfAPendingReward_ReturnsItAsAlreadyGranted()
+    {
+        // Arrange
+        ActivityParticipant participant = CreateParticipant(ParticipationStatus.Active);
+        SetupExistingReward(
+            participant.HeroId,
+            CreateExistingReward(participant.HeroId, RewardStatus.Pending)
+        );
+
+        // Act
+        GrantEnemyLootResult result = await CreateHandler(new ThrowingRandom())
+            .Handle(
+                CreateCommand(participant) with
+                {
+                    Reserve = true,
+                },
+                TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        result.HeroLoots.Should().ContainSingle().Which.AlreadyGranted.Should().BeTrue();
+        rewardRepository.Verify(
+            repository => repository.Add(It.IsAny<RewardEntity>()),
+            Times.Never
+        );
+    }
+
+    [Fact]
+    public async Task Handle_ReservationOfReleasedLoot_IsRefused()
+    {
+        // Arrange
+        ActivityParticipant participant = CreateParticipant(ParticipationStatus.Active);
+        SetupExistingReward(
+            participant.HeroId,
+            CreateExistingReward(participant.HeroId, RewardStatus.Released)
+        );
+
+        // Act
+        Func<Task> action = () =>
+            CreateHandler(new ThrowingRandom())
+                .Handle(
+                    CreateCommand(participant) with
+                    {
+                        Reserve = true,
+                    },
+                    TestContext.Current.CancellationToken
+                );
+
+        // Assert
+        await action
+            .Should()
+            .ThrowAsync<RewardConflictException>()
+            .WithMessage("*cannot be reserved again*");
+    }
+
+    [Fact]
+    public async Task Handle_DirectGrantOverAPendingReward_IsRefused()
+    {
+        // Arrange
+        ActivityParticipant participant = CreateParticipant(ParticipationStatus.Active);
+        SetupExistingReward(
+            participant.HeroId,
+            CreateExistingReward(participant.HeroId, RewardStatus.Pending)
+        );
+
+        // Act
+        Func<Task> action = () =>
+            CreateHandler(new ThrowingRandom())
+                .Handle(CreateCommand(participant), TestContext.Current.CancellationToken);
+
+        // Assert
+        await action.Should().ThrowAsync<RewardConflictException>();
+    }
+
+    [Fact]
+    public void Validate_ReservationWithoutPlayerIds_IsValid()
+    {
+        // Arrange
+        var command = CreateCommand(
+            new ActivityParticipant(Guid.Empty, Guid.NewGuid(), ParticipationStatus.Active),
+            new ActivityParticipant(Guid.Empty, Guid.NewGuid(), ParticipationStatus.Active)
+        ) with
+        {
+            Reserve = true,
+        };
+
+        // Act
+        var result = new GrantEnemyLootCommandValidator().Validate(command);
+
+        // Assert
+        result.IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Validate_DirectGrantWithoutPlayerId_IsInvalid()
+    {
+        // Act
+        var result = new GrantEnemyLootCommandValidator().Validate(
+            CreateCommand(
+                new ActivityParticipant(Guid.Empty, Guid.NewGuid(), ParticipationStatus.Active)
+            )
+        );
+
+        // Assert
+        result
+            .Errors.Select(error => error.ErrorMessage)
+            .Should()
+            .Contain("A participant must have a player id.");
+    }
+
     private GrantEnemyLootCommandHandler CreateHandler(IRandomNumberGenerator? random = null)
     {
         var lootSelection = new LootSelectionService(random ?? new FirstRandom());

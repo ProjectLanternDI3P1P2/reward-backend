@@ -103,6 +103,27 @@ See [broker and migration configuration](docs/deployment-configuration.md#xp-de-
 Set `REWARD_TEST_RABBITMQ_CONNECTION` alongside the PostgreSQL test connection
 to exercise redelivery and recovery from an unroutable XP publication.
 
+## Enemy loot in the end-of-combat saga
+
+Combat orchestrates the end of a won combat as a saga (no distributed transaction,
+see ADR-GLOB-005). `RewardEnemyLootService` exposes its Reward steps:
+
+1. `ReserveEnemyLoot` draws the loot of each defeated enemy like `GrantEnemyLoot`,
+   but stores it as a `PENDING` reward whose item instances are `RESERVED`: they
+   show in the inventory and count against its capacity, but cannot be equipped,
+   consumed, sold or removed. `participants.player_id` may be empty, since Combat
+   only knows heroes. A replay returns the loot already reserved.
+2. `ConfirmEnemyLoot` applies the pending rewards of the given enemies once Dungeon
+   accepted the result: the rewards become `APPLIED` and their items `AVAILABLE`.
+3. `ReleaseEnemyLoot` is the compensation when Dungeon refuses the result for good:
+   the pending rewards become `RELEASED` and their reserved items are removed.
+
+Confirm and release are idempotent and serialized per enemy. A confirmed reward is
+never released, a released one is never confirmed or reserved again: both answer
+`FAILED_PRECONDITION`. A hero whose inventory is full receives nothing, as with
+`GrantEnemyLoot`. Pending and released rewards are excluded from the run reward
+distribution.
+
 ## Run reward distribution
 
 `GET /api/rewards/v1/runs/{dungeonRunId}/rewards` returns the run's reward

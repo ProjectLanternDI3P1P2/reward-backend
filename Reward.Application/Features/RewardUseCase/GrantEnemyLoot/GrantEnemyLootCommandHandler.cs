@@ -183,7 +183,8 @@ public sealed class GrantEnemyLootCommandHandler(
             // reward distribution.
             Distribution = RewardDistribution.SharedPerParticipant,
             CauseId = request.EnemyId,
-            RecipientPlayerId = recipient.PlayerId,
+            // Combat only knows heroes: an unknown player is recorded as null.
+            RecipientPlayerId = recipient.PlayerId == Guid.Empty ? null : recipient.PlayerId,
             CreatedAt = now,
         };
         foreach (SelectedLootItem selected in loot)
@@ -194,12 +195,18 @@ public sealed class GrantEnemyLootCommandHandler(
                 selected.Quantity,
                 now
             );
+            if (request.Reserve)
+            {
+                // Held in the inventory but unusable until Combat confirms the reward.
+                itemInstance.Status = ItemInstanceStatus.Reserved;
+            }
+
             inventoryRepository.AddItemInstance(itemInstance);
         }
 
         // The reward and its items are committed in the same transaction, so a persisted
-        // reward is always fully applied.
-        reward.Status = RewardStatus.Applied;
+        // reward is always fully applied, or fully reserved until it is confirmed or released.
+        reward.Status = request.Reserve ? RewardStatus.Pending : RewardStatus.Applied;
         rewardRepository.Add(reward);
 
         logger.Information(
@@ -263,7 +270,19 @@ public sealed class GrantEnemyLootCommandHandler(
         Guid heroId
     )
     {
-        if (existing.Status != RewardStatus.Applied)
+        if (request.Reserve)
+        {
+            // A reservation replays a pending or confirmed reward. A released one stays
+            // released: reserving it again would revive a compensated reward.
+            if (existing.Status is not (RewardStatus.Pending or RewardStatus.Applied))
+            {
+                throw new RewardConflictException(
+                    existing.RewardKey,
+                    "was released and cannot be reserved again"
+                );
+            }
+        }
+        else if (existing.Status != RewardStatus.Applied)
         {
             throw new RewardConflictException(existing.RewardKey, "exists but is not applied");
         }

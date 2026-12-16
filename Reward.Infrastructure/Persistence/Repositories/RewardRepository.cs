@@ -51,5 +51,23 @@ public sealed class RewardRepository(RewardDbContext dbContext) : IRewardReposit
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<RewardEntity>> GetByRunAndCausesAsync(
+        Guid runId,
+        IReadOnlyCollection<Guid> causeIds,
+        CancellationToken cancellationToken
+    ) =>
+        await dbContext
+            .Rewards.Include(reward => reward.Items)
+            .ThenInclude(item => item.ItemInstance)
+            .ThenInclude(itemInstance => itemInstance!.Equipment)
+            .Where(reward =>
+                reward.RunId == runId
+                && reward.CauseId != null
+                && causeIds.Contains(reward.CauseId.Value)
+            )
+            .OrderBy(reward => reward.HeroId)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+
     public void Add(RewardEntity reward) => dbContext.Rewards.Add(reward);
 }

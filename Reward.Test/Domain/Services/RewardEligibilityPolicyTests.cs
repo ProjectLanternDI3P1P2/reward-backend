@@ -155,4 +155,21 @@ public sealed class RewardEligibilityPolicyTests
         // Assert
         act.Should().Throw<ArgumentException>();
     }
+
+    [Fact]
+    public void GetEligibleParticipants_UnknownPlayers_AreNotDuplicates()
+    {
+        // Arrange
+        var participants = new[]
+        {
+            new ActivityParticipant(Guid.Empty, Guid.NewGuid(), ParticipationStatus.Active),
+            new ActivityParticipant(Guid.Empty, Guid.NewGuid(), ParticipationStatus.Active),
+        };
+
+        // Act
+        var eligible = RewardEligibilityPolicy.GetEligibleParticipants(participants);
+
+        // Assert
+        eligible.Should().HaveCount(2);
+    }
 }

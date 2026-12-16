@@ -1,6 +1,7 @@
 using Grpc.Core;
 using MediatR;
 using Reward.Application.Features.RewardUseCase.GrantEnemyLoot;
+using Reward.Application.Features.RewardUseCase.SettleEnemyLoot;
 using Reward.Contracts.V1;
 using Reward.Domain.Enums;
 using Reward.Domain.ValueObjects;
@@ -28,7 +29,71 @@ public sealed class EnemyLootGrpcService(ISender sender)
         return ToReply(result);
     }
 
-    private static GrantEnemyLootCommand ToCommand(GrantEnemyLootRequest request)
+    /// <summary>Reserves the loot of one defeated enemy until it is confirmed or released.</summary>
+    public override async Task<EnemyLootReply> ReserveEnemyLoot(
+        GrantEnemyLootRequest request,
+        ServerCallContext context
+    )
+    {
+        GrantEnemyLootCommand command = ToCommand(request, reserve: true);
+        GrantEnemyLootResult result = await sender.Send<GrantEnemyLootResult>(
+            command,
+            context.CancellationToken
+        );
+
+        return ToReply(result);
+    }
+
+    /// <summary>Applies the loot reserved for the given enemies.</summary>
+    public override async Task<SettleEnemyLootReply> ConfirmEnemyLoot(
+        SettleEnemyLootRequest request,
+        ServerCallContext context
+    )
+    {
+        (Guid runId, List<Guid> enemyIds) = ToSettlement(request);
+        SettleEnemyLootResult result = await sender.Send<SettleEnemyLootResult>(
+            new ConfirmEnemyLootCommand(runId, enemyIds),
+            context.CancellationToken
+        );
+
+        return ToReply(result);
+    }
+
+    /// <summary>Releases the loot reserved for the given enemies (compensation).</summary>
+    public override async Task<SettleEnemyLootReply> ReleaseEnemyLoot(
+        SettleEnemyLootRequest request,
+        ServerCallContext context
+    )
+    {
+        (Guid runId, List<Guid> enemyIds) = ToSettlement(request);
+        SettleEnemyLootResult result = await sender.Send<SettleEnemyLootResult>(
+            new ReleaseEnemyLootCommand(runId, enemyIds),
+            context.CancellationToken
+        );
+
+        return ToReply(result);
+    }
+
+    private static (Guid RunId, List<Guid> EnemyIds) ToSettlement(SettleEnemyLootRequest request)
+    {
+        Guid runId = ParseGuid(request.RunId, "run_id");
+        List<Guid> enemyIds = request
+            .EnemyIds.Select(enemyId => ParseGuid(enemyId, "enemy_ids"))
+            .ToList();
+        return (runId, enemyIds);
+    }
+
+    private static SettleEnemyLootReply ToReply(SettleEnemyLootResult result) =>
+        new()
+        {
+            SettledRewardCount = result.SettledRewardCount,
+            AlreadySettledRewardCount = result.AlreadySettledRewardCount,
+        };
+
+    private static GrantEnemyLootCommand ToCommand(
+        GrantEnemyLootRequest request,
+        bool reserve = false
+    )
     {
         // Reject malformed identifiers and unknown enum values before the command pipeline.
         var participants = new List<ActivityParticipant>();
@@ -36,7 +101,10 @@ public sealed class EnemyLootGrpcService(ISender sender)
         {
             participants.Add(
                 new ActivityParticipant(
-                    ParseGuid(participant.PlayerId, "participants.player_id"),
+                    // Combat, which reserves the loot, knows the hero but not the player.
+                    reserve && string.IsNullOrEmpty(participant.PlayerId)
+                        ? Guid.Empty
+                        : ParseGuid(participant.PlayerId, "participants.player_id"),
                     ParseGuid(participant.HeroId, "participants.hero_id"),
                     ToParticipationStatus(participant.Status)
                 )
@@ -49,7 +117,8 @@ public sealed class EnemyLootGrpcService(ISender sender)
             ToEnemyType(request.EnemyKind),
             ParseGuid(request.LootTableId, "loot_table_id"),
             ToCombatOutcome(request.CombatResult),
-            participants
+            participants,
+            reserve
         );
     }
 

@@ -40,9 +40,13 @@ public static class RewardEligibilityPolicy
         IReadOnlyCollection<ActivityParticipant> participants
     )
     {
-        bool hasDuplicate =
-            participants.Select(participant => participant.PlayerId).Distinct().Count()
-            != participants.Count;
+        // An empty player id means the caller does not know the player (Combat only knows
+        // heroes): it is not a duplicate registration.
+        List<Guid> knownPlayerIds = participants
+            .Select(participant => participant.PlayerId)
+            .Where(playerId => playerId != Guid.Empty)
+            .ToList();
+        bool hasDuplicate = knownPlayerIds.Distinct().Count() != knownPlayerIds.Count;
         if (hasDuplicate)
         {
             throw new ArgumentException(

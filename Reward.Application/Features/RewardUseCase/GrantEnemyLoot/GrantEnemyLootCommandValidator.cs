@@ -18,15 +18,23 @@ public sealed class GrantEnemyLootCommandValidator : AbstractValidator<GrantEnem
         RuleForEach(command => command.Participants)
             .ChildRules(participant =>
             {
-                participant.RuleFor(value => value.PlayerId).NotEmpty();
                 participant.RuleFor(value => value.HeroId).NotEmpty();
                 participant.RuleFor(value => value.Status).IsInEnum();
             });
+        // A reservation comes from Combat, which only knows heroes: the player is optional.
+        RuleForEach(command => command.Participants)
+            .Must(participant => participant.PlayerId != Guid.Empty)
+            .When(command => !command.Reserve)
+            .WithMessage("A participant must have a player id.");
         RuleFor(command => command.Participants)
             .Must(participants =>
-                participants.Select(participant => participant.PlayerId).Distinct().Count()
-                == participants.Count
-            )
+            {
+                List<Guid> knownPlayerIds = participants
+                    .Select(participant => participant.PlayerId)
+                    .Where(playerId => playerId != Guid.Empty)
+                    .ToList();
+                return knownPlayerIds.Distinct().Count() == knownPlayerIds.Count;
+            })
             .When(command => command.Participants is not null)
             .WithMessage("A player cannot be registered more than once.");
         RuleFor(command => command.Participants)

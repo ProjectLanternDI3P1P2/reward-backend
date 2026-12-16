@@ -24,5 +24,15 @@ public interface IRewardRepository
         CancellationToken cancellationToken
     );
 
+    /// <summary>
+    /// Gets, for update, the rewards of a run caused by the given events (defeated enemies),
+    /// with their items and item instances.
+    /// </summary>
+    Task<IReadOnlyList<RewardEntity>> GetByRunAndCausesAsync(
+        Guid runId,
+        IReadOnlyCollection<Guid> causeIds,
+        CancellationToken cancellationToken
+    );
+
     void Add(RewardEntity reward);
 }
