@@ -15,15 +15,14 @@ namespace Reward.Infrastructure.Migrations
                 name: "opener_hero_id",
                 table: "chest_loot_generation",
                 type: "uuid",
-                nullable: true);
+                nullable: true
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "opener_hero_id",
-                table: "chest_loot_generation");
+            migrationBuilder.DropColumn(name: "opener_hero_id", table: "chest_loot_generation");
         }
     }
 }
