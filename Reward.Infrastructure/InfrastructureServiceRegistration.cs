@@ -10,6 +10,7 @@ using Reward.Domain.Services;
 using Reward.Infrastructure.Grpc;
 using Reward.Infrastructure.Messaging;
 using Reward.Infrastructure.Persistence;
+using Reward.Infrastructure.Persistence.Seeding;
 using Reward.Infrastructure.PipelineBehavior;
 using Reward.Infrastructure.Services;
 
@@ -42,6 +43,7 @@ public static class InfrastructureServiceRegistration
             .AddTransient(typeof(IPipelineBehavior<,>), typeof(CommandTransactionBehavior<,>))
             .AddEfConnection()
             .AddRepositories()
+            .AddHostedService<CatalogueInitializer>()
             .AddGrpcConfiguration(configuration)
             .AddMessaging(configuration);
     }

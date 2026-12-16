@@ -14,7 +14,7 @@ Le client Player actuel vérifie la participation à partir d’un identifiant u
 
 ## Données de développement
 
-Le catalogue, les effets, les tables de butin et leurs dégâts de base sont fournis par le seed Development. `--migrate` applique uniquement le schéma selon l’ADR-0036. Le chargement de ces données en production est hors périmètre. `active_weapon.run_item_id` identifie la pile équipée dans le run, même lorsqu’elle n’a pas d’instance permanente.
+Le catalogue, les effets, les tables de butin et leurs dégâts de base sont ajoutés au démarrage de l’API, dans tous les environnements, par `CatalogueInitializer` (seulement ce qui manque). `--migrate` applique uniquement le schéma selon l’ADR-0036. Les inventaires de test restent réservés au seed Development. `active_weapon.run_item_id` identifie la pile équipée dans le run, même lorsqu’elle n’a pas d’instance permanente.
 
 ## Fixture de développement
 

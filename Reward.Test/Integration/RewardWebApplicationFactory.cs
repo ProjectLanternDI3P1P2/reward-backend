@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Reward.Application.Ports;
 using Reward.Infrastructure.Persistence;
+using Reward.Infrastructure.Persistence.Seeding;
 
 namespace Reward.Test.Integration;
 
@@ -36,6 +37,12 @@ public sealed class RewardWebApplicationFactory(string connectionString)
                 Options.Create(new DatabaseOptions { DefaultConnection = connectionString })
             );
             services.AddDbContext<RewardDbContext>(options => options.UseNpgsql(connectionString));
+            // Each test owns its data: the catalogue must not be filled in behind its back.
+            services.Remove(
+                services.Single(service =>
+                    service.ImplementationType == typeof(CatalogueInitializer)
+                )
+            );
             // Player is not running: ownership answers come from a deterministic stand-in.
             services.RemoveAll<IHeroProfileClient>();
             services.AddScoped<IHeroProfileClient, IntegrationHeroProfileClient>();
