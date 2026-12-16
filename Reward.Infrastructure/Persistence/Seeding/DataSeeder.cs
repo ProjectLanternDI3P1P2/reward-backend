@@ -2,16 +2,40 @@ using Bogus;
 using Microsoft.EntityFrameworkCore;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
+using Reward.Domain.Services;
 
 namespace Reward.Infrastructure.Persistence.Seeding;
 
 public static class DataSeeder
 {
     /// <summary>
-    /// Seeds reproducible development data for inventory browsing and chest loot.
+    /// Seeds reproducible development data: the game catalogue, then browsable test inventories.
     /// Each data family is independently idempotent so existing development databases evolve.
     /// </summary>
     public static async Task SeedAsync(
+        RewardDbContext context,
+        CancellationToken cancellationToken = default
+    )
+    {
+        await SeedCatalogueAsync(context, cancellationToken);
+
+        // Preserve existing inventory seed data while allowing later seed families to be added.
+        if (!await context.Inventories.AnyAsync(cancellationToken))
+        {
+            await SeedInventoryDataAsync(context, cancellationToken);
+        }
+
+        // Seed marketplace listings independently so older development databases receive browsable listings.
+        await SeedMarketplaceDataAsync(context, cancellationToken);
+        await CombatInventorySeed.SeedAsync(context, cancellationToken);
+    }
+
+    /// <summary>
+    /// Seeds what the game needs in every environment: slots, items with their stats, and the
+    /// loot tables. Without them every chest opening fails. Holds no player data, and only adds
+    /// what is missing.
+    /// </summary>
+    public static async Task SeedCatalogueAsync(
         RewardDbContext context,
         CancellationToken cancellationToken = default
     )
@@ -27,24 +51,77 @@ public static class DataSeeder
         );
         await context.SaveChangesAsync(cancellationToken);
 
-        // Preserve existing inventory seed data while allowing later seed families to be added.
-        if (!await context.Inventories.AnyAsync(cancellationToken))
-        {
-            await SeedInventoryDataAsync(context, cancellationToken);
-        }
+        await SeedItemsAsync(context, cancellationToken);
+
+        // Give every equippable item its stats, also in databases seeded before items had any.
+        await SeedItemStatsAsync(context, cancellationToken);
 
         // Seed chest contexts independently because older development databases already have inventories.
         await SeedChestLootDataAsync(context, cancellationToken);
-
-        // Seed marketplace listings independently so older development databases receive browsable listings.
-        await SeedMarketplaceDataAsync(context, cancellationToken);
 
         IReadOnlyList<Item> consumables = await ConsumableCatalogueSeed.SeedAsync(
             context,
             cancellationToken
         );
         await ConsumableLootSeed.SeedAsync(context, consumables, cancellationToken);
-        await CombatInventorySeed.SeedAsync(context, cancellationToken);
+    }
+
+    private static async Task SeedItemsAsync(
+        RewardDbContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        // Create the missing catalogue dimensions before items reference them.
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        List<Category> categories = await context.Categories.ToListAsync(cancellationToken);
+        foreach (
+            Category category in RewardFakeDataGenerator
+                .CreateCategories(now)
+                .Where(candidate => categories.All(existing => existing.Label != candidate.Label))
+                .ToList()
+        )
+        {
+            categories.Add(category);
+            context.Categories.Add(category);
+        }
+
+        List<Rarity> rarities = await context.Rarities.ToListAsync(cancellationToken);
+        foreach (
+            Rarity rarity in RewardFakeDataGenerator
+                .CreateRarities(now)
+                .Where(candidate => rarities.All(existing => existing.Label != candidate.Label))
+                .ToList()
+        )
+        {
+            rarities.Add(rarity);
+            context.Rarities.Add(rarity);
+        }
+
+        List<string> slotNames = await context
+            .EquipmentSlots.Select(slot => slot.Name)
+            .ToListAsync(cancellationToken);
+        context.EquipmentSlots.AddRange(
+            RewardFakeDataGenerator
+                .CreateEquipmentSlots(now)
+                .Where(slot => !slotNames.Contains(slot.Name))
+        );
+        await context.SaveChangesAsync(cancellationToken);
+
+        // Generate the shared item catalogue after category and rarity rows exist.
+        if (await CatalogueItems(context).AnyAsync(cancellationToken))
+        {
+            return;
+        }
+
+        context.Items.AddRange(RewardFakeDataGenerator.GenerateItems(categories, rarities, now));
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Every item except the consumables, which have their own seed.</summary>
+    private static IQueryable<Item> CatalogueItems(RewardDbContext context)
+    {
+        Guid[] consumableIds = ConsumableCatalogueSeed.LootWeights.Keys.ToArray();
+        return context.Items.Where(item => !consumableIds.Contains(item.Id));
     }
 
     private static async Task SeedInventoryDataAsync(
@@ -52,25 +129,13 @@ public static class DataSeeder
         CancellationToken cancellationToken
     )
     {
-        // Create the stable catalogue dimensions before items reference them.
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        IReadOnlyList<Category> categories = RewardFakeDataGenerator.CreateCategories(now);
-        IReadOnlyList<Rarity> rarities = RewardFakeDataGenerator.CreateRarities(now);
-        IReadOnlyList<EquipmentSlot> slots = RewardFakeDataGenerator.CreateEquipmentSlots(now);
-
-        await context.Categories.AddRangeAsync(categories, cancellationToken);
-        await context.Rarities.AddRangeAsync(rarities, cancellationToken);
-        await context.EquipmentSlots.AddRangeAsync(slots, cancellationToken);
-        await context.SaveChangesAsync(cancellationToken);
-
-        // Generate the shared item catalogue after category and rarity rows exist.
-        IReadOnlyList<Item> items = RewardFakeDataGenerator.GenerateItems(
-            categories,
-            rarities,
-            now
-        );
-        await context.Items.AddRangeAsync(items, cancellationToken);
-        await context.SaveChangesAsync(cancellationToken);
+        List<Category> categories = await context.Categories.ToListAsync(cancellationToken);
+        List<EquipmentSlot> slots = await context.EquipmentSlots.ToListAsync(cancellationToken);
+        // Item ids are random: order by name so the seeded shuffle stays reproducible.
+        List<Item> items = await CatalogueItems(context)
+            .OrderBy(item => item.Name)
+            .ToListAsync(cancellationToken);
 
         // Create browsable test inventories before their item instances.
         IReadOnlyList<Inventory> inventories = RewardFakeDataGenerator.CreateTestInventories(now);
@@ -88,22 +153,97 @@ public static class DataSeeder
         await context.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Adds the <see cref="ItemStatRules"/> bonuses to every item that has no modifier yet.
+    /// Modifiers are shared rows ("ATTACK +4"), reused across items.
+    /// </summary>
+    internal static async Task SeedItemStatsAsync(
+        RewardDbContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        List<Item> items = await context
+            .Items.Include(item => item.Category)
+            .Include(item => item.Rarity)
+            .Where(item => !item.Modifiers.Any())
+            .ToListAsync(cancellationToken);
+        if (items.Count == 0)
+            return;
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        Dictionary<string, Modifier> modifiers = await context.Modifiers.ToDictionaryAsync(
+            modifier => modifier.Name,
+            cancellationToken
+        );
+        foreach (Item item in items)
+        {
+            if (!TryGetCategory(item.Category.Label, out ItemCategory category))
+                continue;
+            foreach (ItemStat stat in ItemStatRules.For(category, item.Rarity.Rank))
+            {
+                string name = ModifierName(stat);
+                if (!modifiers.TryGetValue(name, out Modifier? modifier))
+                {
+                    modifier = new Modifier
+                    {
+                        Id = Guid.NewGuid(),
+                        Name = name,
+                        Stat = stat.Stat,
+                        Value = stat.Value,
+                        Type = ItemStatRules.FlatType,
+                        CreatedAt = now,
+                        UpdatedAt = now,
+                    };
+                    modifiers.Add(name, modifier);
+                    context.Modifiers.Add(modifier);
+                }
+
+                item.Modifiers.Add(
+                    new ItemModifier
+                    {
+                        ItemId = item.Id,
+                        ModifierId = modifier.Id,
+                        Item = item,
+                        Modifier = modifier,
+                    }
+                );
+            }
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static string ModifierName(ItemStat stat) =>
+        $"{stat.Stat} {(stat.Value >= 0 ? "+" : "")}{stat.Value:0.##}";
+
+    private static bool TryGetCategory(string label, out ItemCategory category)
+    {
+        try
+        {
+            category = label.ToItemCategory();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            category = default;
+            return false;
+        }
+    }
+
     private static async Task SeedChestLootDataAsync(
         RewardDbContext context,
         CancellationToken cancellationToken
     )
     {
         // Reuse the seeded catalogue so generated loot is immediately meaningful to developers.
-        Guid[] consumableIds = ConsumableCatalogueSeed.LootWeights.Keys.ToArray();
-        List<Item> items = await context
-            .Items.Include(item => item.Rarity)
-            .Where(item => !consumableIds.Contains(item.Id))
+        List<Item> items = await CatalogueItems(context)
+            .Include(item => item.Rarity)
             .OrderBy(item => item.Id)
             .ToListAsync(cancellationToken);
         if (items.Count == 0)
         {
             throw new InvalidOperationException(
-                "Chest loot development data requires at least one catalogue item."
+                "Chest loot tables require at least one catalogue item."
             );
         }
 

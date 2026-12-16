@@ -8,8 +8,18 @@ public sealed class InventoryControllerFixture : IAsyncLifetime
 
     public IServiceProvider Services =>
         factory?.Services ?? throw new InvalidOperationException("Fixture not initialized.");
-    public HttpClient HttpClient =>
-        factory?.CreateClient() ?? throw new InvalidOperationException("Fixture not initialized.");
+
+    /// <summary>A client acting as the player who owns the heroes, as the gateway forwards it.</summary>
+    public HttpClient HttpClient
+    {
+        get
+        {
+            HttpClient client = factory?.CreateClient()
+                ?? throw new InvalidOperationException("Fixture not initialized.");
+            client.DefaultRequestHeaders.Add("X-User-Id", IntegrationHeroProfileClient.OwnerUserId);
+            return client;
+        }
+    }
 
     public async ValueTask InitializeAsync()
     {

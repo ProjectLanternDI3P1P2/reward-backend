@@ -1,0 +1,51 @@
+
+
+  █ THRESHOLDS 
+
+    dropped_iterations
+    ✓ 'count<100' count=0
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+    inventory_read_duration
+    ✓ 'p(95)<200' p(95)=21.69ms
+    ✓ 'p(99)<500' p(99)=41.44ms
+
+    inventory_write_duration
+    ✗ 'p(95)<500' p(95)=516.3ms
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 49677   150.513753/s
+    checks_succeeded...: 100.00% 49677 out of 49677
+    checks_failed......: 0.00%   0 out of 49677
+
+    ✓ read is 200
+    ✓ write accepted or refused cleanly
+
+    CUSTOM
+    inventory_read_duration........: avg=16.48ms  min=10.85ms med=13.88ms  max=2.09s p(90)=18.16ms  p(95)=21.69ms 
+    inventory_write_duration.......: avg=408.47ms min=24.6ms  med=395.13ms max=3.09s p(90)=479.86ms p(95)=516.3ms 
+
+    HTTP
+    http_req_duration..............: avg=62.86ms  min=10.85ms med=14.18ms  max=3.09s p(90)=335ms    p(95)=409.16ms
+      { expected_response:true }...: avg=62.86ms  min=10.85ms med=14.18ms  max=3.09s p(90)=335ms    p(95)=409.16ms
+    http_req_failed................: 0.00%  0 out of 49680
+    http_reqs......................: 49680  150.522842/s
+
+    EXECUTION
+    dropped_iterations.............: 0      0/s
+    iteration_duration.............: avg=63.15ms  min=11.49ms med=14.46ms  max=3.14s p(90)=335.18ms p(95)=409.45ms
+    iterations.....................: 49677  150.513753/s
+    vus............................: 0      min=0          max=46
+    vus_max........................: 70     min=70         max=70
+
+    NETWORK
+    data_received..................: 194 MB 588 kB/s
+    data_sent......................: 8.0 MB 24 kB/s
+
+
+
+time="2026-11-26T12:15:37Z" level=error msg="thresholds on metrics 'inventory_write_duration' have been crossed"

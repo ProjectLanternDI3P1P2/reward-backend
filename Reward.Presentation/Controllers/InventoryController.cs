@@ -41,7 +41,11 @@ public sealed class InventoryController(ISender sender) : ControllerBase
             new GetHeroInventoryQuery(heroId),
             cancellationToken
         );
-        return inventory is null ? NotFound() : Ok(inventory);
+        return inventory is null
+            ? NotFound(
+                new { code = "INVENTORY_NOT_CREATED", message = "This hero has no bag yet." }
+            )
+            : Ok(inventory);
     }
 
     [HttpDelete("items/{itemInstanceId:guid}")]

@@ -176,24 +176,33 @@ public sealed class ClaimChestContentsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_UnknownInventory_ThrowsNotFoundAndKeepsTheChestFilled()
+    public async Task Handle_HeroWithoutInventory_CreatesTheBagAndFillsIt()
     {
-        // Arrange
+        // Arrange: a hero's first chest — nothing created the bag before.
         RewardEntity reward = SetupChest(Guid.Empty);
-        AddRewardItem(reward, "SWORD", stackable: false, quantity: 1);
+        RewardItem sword = AddRewardItem(reward, "SWORD", stackable: false, quantity: 1);
         inventoryRepository
             .Setup(repository =>
                 repository.GetByHeroIdForUpdateAsync(heroId, It.IsAny<CancellationToken>())
             )
             .ReturnsAsync((Inventory?)null);
+        Inventory? created = null;
+        inventoryRepository
+            .Setup(repository => repository.AddInventory(It.IsAny<Inventory>()))
+            .Callback<Inventory>(inventory => created = inventory);
 
         // Act
-        Func<Task> action = () =>
-            CreateHandler().Handle(CreateCommand(), TestContext.Current.CancellationToken);
+        ClaimChestContentsResult result = await CreateHandler()
+            .Handle(CreateCommand(), TestContext.Current.CancellationToken);
 
         // Assert
-        await action.Should().ThrowAsync<KeyNotFoundException>().WithMessage("Inventory *");
-        reward.HeroId.Should().Be(Guid.Empty);
+        created.Should().NotBeNull();
+        created!.HeroId.Should().Be(heroId);
+        created.ItemCapacity.Should().Be(Inventory.MaximumItemSlots);
+        created.PotionCapacity.Should().Be(Inventory.MaximumPotionSlots);
+        created.ItemInstances.Should().ContainSingle(item => item.ItemId == sword.ItemId);
+        result.Items.Should().ContainSingle();
+        reward.HeroId.Should().Be(heroId);
     }
 
     [Fact]
@@ -298,6 +307,7 @@ public sealed class ClaimChestContentsCommandHandlerTests
             Id = Guid.NewGuid(),
             DungeonRunId = dungeonRunId,
             ChestId = chestId,
+            OpenerHeroId = heroId,
             RewardId = reward.Id,
             Reward = reward,
         };

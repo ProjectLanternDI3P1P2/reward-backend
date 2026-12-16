@@ -30,6 +30,9 @@ public interface IInventoryRepository
         CancellationToken cancellationToken
     );
 
+    /// <summary>Tracks a hero's new, empty bag (its first chest creates it).</summary>
+    void AddInventory(Inventory inventory);
+
     void AddItemInstance(ItemInstance itemInstance);
 
     void AddConsumableUse(ConsumableUse consumableUse);
@@ -39,6 +42,12 @@ public interface IInventoryRepository
     void RemoveEquipment(Equipment equipment);
 
     void RemoveItemInstance(ItemInstance itemInstance);
+
+    /// <summary>
+    /// Enqueues an integration event in the current unit of work (transactional outbox):
+    /// it is committed or rolled back together with the inventory change.
+    /// </summary>
+    void AddOutboxMessage(OutboxMessage message);
 
     Task<ActiveEquipmentSnapshot?> GetActiveEquipmentByHeroIdAsync(
         Guid heroId,

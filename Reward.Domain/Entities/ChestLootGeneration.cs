@@ -7,6 +7,9 @@ public sealed class ChestLootGeneration
     public Guid CommandId { get; set; }
     public Guid DungeonRunId { get; set; }
     public Guid ChestId { get; set; }
+
+    // Null for previews and generations created before opener tracking.
+    public Guid? OpenerHeroId { get; set; }
     public Guid LootTableId { get; set; }
     public int Floor { get; set; }
     public string Difficulty { get; set; } = string.Empty;

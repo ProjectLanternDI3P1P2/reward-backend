@@ -1,4 +1,5 @@
 using MediatR;
+using Reward.Application.Messaging;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
 using Reward.Domain.Repositories;
@@ -31,12 +32,36 @@ public sealed class UnequipItemCommandHandler(IInventoryRepository repository, I
             return;
         }
 
-        foreach (Equipment equipment in itemInstance.Equipment.ToList())
+        List<Equipment> freedEquipment = itemInstance.Equipment.ToList();
+        foreach (Equipment equipment in freedEquipment)
         {
             repository.RemoveEquipment(equipment);
         }
 
+        DateTimeOffset now = clock.UtcNow;
         itemInstance.Status = ItemInstanceStatus.Available;
-        itemInstance.UpdatedAt = clock.UtcNow;
+        itemInstance.UpdatedAt = now;
+
+        // Slot ids are resolved to their stable codes for the public event.
+        HashSet<Guid> freedSlotIds = freedEquipment
+            .Select(equipment => equipment.SlotId)
+            .ToHashSet();
+        IReadOnlyList<EquipmentSlot> slots = await repository.GetEquipmentSlotsByNamesAsync(
+            ItemCategoryEquipmentExtensions.AllSlotCodes,
+            cancellationToken
+        ) ?? [];
+
+        // Committed with the unequip itself (transactional outbox). A no-op unequip
+        // returned earlier and publishes nothing.
+        repository.AddOutboxMessage(
+            InventoryOutboxMessages.CreateEquipmentChanged(
+                request.HeroId,
+                itemInstance,
+                InventoryOutboxMessages.Unequipped,
+                slots.Where(slot => freedSlotIds.Contains(slot.Id)).Select(slot => slot.Name),
+                [],
+                now
+            )
+        );
     }
 }

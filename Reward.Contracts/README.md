@@ -9,7 +9,7 @@ Configure the organisation's GitHub Packages NuGet source, then pin a released
 version of the package:
 
 ```xml
-<PackageReference Include="Reward.Contracts" Version="7.0.0" />
+<PackageReference Include="Reward.Contracts" Version="8.0.0" />
 ```
 
 For a C# gRPC consumer, also reference `Grpc.Net.Client`, create a channel for the
@@ -17,6 +17,19 @@ Reward service's internal endpoint, then construct
 `Reward.Contracts.V1.RewardInventoryService.RewardInventoryServiceClient`.
 
 The original `.proto` source is included in this package under `proto/`.
+
+## Chest ownership
+
+Dungeon passes the authenticated participant's hero as `opener_hero_id` on
+`GenerateChestLoot`. Reward stores the first verified opener for each run and
+chest. All replays return the original opener and the current `already_claimed`
+flag. A preview with no opener cannot be claimed. Unclaimed legacy chests are
+assigned on the first verified opening after migration.
+
+Player implements `RewardPlayerService.GetOwnedHero` for personal inventory
+and claims, and `GetRunParticipation` for the group rewards view. Apply the
+`TrackChestOpener` migration and deploy these services together before enabling
+the inventory UI.
 
 ## Combat XP
 

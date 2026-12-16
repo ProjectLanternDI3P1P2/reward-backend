@@ -10,12 +10,20 @@ public sealed class InventoryRepository(RewardDbContext dbContext) : IInventoryR
     public Task<Inventory?> GetByHeroIdAsync(Guid heroId, CancellationToken cancellationToken) =>
         dbContext
             .Inventories.AsNoTracking()
+            // One SQL query per collection instead of one joined result: with up to 60
+            // stacks per hero and their equipment rows, a single JOIN repeats every inventory
+            // and item column for each combination (cartesian explosion).
+            .AsSplitQuery()
             .Include(inventory => inventory.ItemInstances)
                 .ThenInclude(itemInstance => itemInstance.Item)
                     .ThenInclude(item => item.Category)
             .Include(inventory => inventory.ItemInstances)
                 .ThenInclude(itemInstance => itemInstance.Item)
                     .ThenInclude(item => item.Rarity)
+            .Include(inventory => inventory.ItemInstances)
+                .ThenInclude(itemInstance => itemInstance.Item)
+                    .ThenInclude(item => item.Modifiers)
+                        .ThenInclude(itemModifier => itemModifier.Modifier)
             .Include(inventory => inventory.ItemInstances)
                 .ThenInclude(itemInstance => itemInstance.Equipment)
             .SingleOrDefaultAsync(inventory => inventory.HeroId == heroId, cancellationToken);
@@ -86,6 +94,8 @@ public sealed class InventoryRepository(RewardDbContext dbContext) : IInventoryR
             cancellationToken
         );
 
+    public void AddInventory(Inventory inventory) => dbContext.Inventories.Add(inventory);
+
     public void AddItemInstance(ItemInstance itemInstance) =>
         dbContext.ItemInstances.Add(itemInstance);
 
@@ -101,6 +111,8 @@ public sealed class InventoryRepository(RewardDbContext dbContext) : IInventoryR
         dbContext.Equipment.RemoveRange(itemInstance.Equipment);
         dbContext.ItemInstances.Remove(itemInstance);
     }
+
+    public void AddOutboxMessage(OutboxMessage message) => dbContext.OutboxMessages.Add(message);
 
     public async Task<ActiveEquipmentSnapshot?> GetActiveEquipmentByHeroIdAsync(
         Guid heroId,

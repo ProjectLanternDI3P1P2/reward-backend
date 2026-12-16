@@ -55,6 +55,14 @@ public sealed class ChestLootGrpcService(ISender sender, IChestLootLogWriter log
             throw Invalid("chest_id must be a GUID.");
         }
 
+        Guid? opener = null;
+        if (request.OpenerHeroId.Length > 0)
+        {
+            if (!Guid.TryParse(request.OpenerHeroId, out Guid heroId) || heroId == Guid.Empty)
+                throw Invalid("opener_hero_id must be a non-empty GUID.");
+            opener = heroId;
+        }
+
         GenerateChestLootResult result;
         try
         {
@@ -65,7 +73,8 @@ public sealed class ChestLootGrpcService(ISender sender, IChestLootLogWriter log
                     dungeonRunId,
                     chestId,
                     request.Floor,
-                    difficulty
+                    difficulty,
+                    opener
                 ),
                 context.CancellationToken
             );
@@ -96,6 +105,8 @@ public sealed class ChestLootGrpcService(ISender sender, IChestLootLogWriter log
             Floor = result.Floor,
             Difficulty = result.Difficulty,
             AlreadyGenerated = result.AlreadyGenerated,
+            OpenerHeroId = result.OpenerHeroId?.ToString() ?? string.Empty,
+            AlreadyClaimed = result.State == "EMPTY",
         };
 
         // Preserve the deterministic item order returned by the application layer.

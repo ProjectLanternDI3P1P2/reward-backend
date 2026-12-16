@@ -256,8 +256,26 @@ public sealed class GenerateChestLootHttpIntegrationTests(ChestLootGrpcFixture f
             "NORMAL"
         );
         using HttpClient client = fixture.CreateHttpClient();
+        // Claiming is a player action on an owned hero: send the identity the gateway forwards.
+        client.DefaultRequestHeaders.Add("X-User-Id", IntegrationHeroProfileClient.OwnerUserId);
         GenerateChestLootResult generated = await PostSuccessAsync(client, request);
         generated.State.Should().Be("FILLED");
+        // Only a trusted Dungeon call can bind an opener to this HTTP preview.
+        var opened = await fixture
+            .CreateClient()
+            .GenerateChestLootAsync(
+                new Reward.Contracts.V1.GenerateChestLootRequest
+                {
+                    CommandId = Guid.NewGuid().ToString(),
+                    DungeonRunId = runId.ToString(),
+                    ChestId = chestId.ToString(),
+                    Floor = 1,
+                    Difficulty = "NORMAL",
+                    OpenerHeroId = heroId.ToString(),
+                },
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+        opened.OpenerHeroId.Should().Be(heroId.ToString());
         await using (AsyncServiceScope fullScope = fixture.Services.CreateAsyncScope())
         {
             RewardDbContext context =

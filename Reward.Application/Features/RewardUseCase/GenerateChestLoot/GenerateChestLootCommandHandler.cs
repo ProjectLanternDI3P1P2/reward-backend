@@ -39,6 +39,10 @@ public sealed class GenerateChestLootCommandHandler(
         );
         if (existing is not null)
         {
+            // A legacy or preview generation may be assigned only by Dungeon, under the
+            // same transaction lock used by claims. A replay never changes the recipient.
+            if (existing.Reward.HeroId == Guid.Empty)
+                existing.OpenerHeroId ??= request.OpenerHeroId;
             GenerateChestLootResult replay = Map(existing, alreadyGenerated: true);
             repository.AddOutboxMessage(
                 ChestLootOutboxMessages.CreateGenerationLog(
@@ -107,6 +111,7 @@ public sealed class GenerateChestLootCommandHandler(
             CommandId = request.CommandId,
             DungeonRunId = request.DungeonRunId,
             ChestId = request.ChestId,
+            OpenerHeroId = request.OpenerHeroId,
             LootTableId = table.Id,
             LootTable = table,
             Floor = request.Floor,
@@ -158,7 +163,8 @@ public sealed class GenerateChestLootCommandHandler(
                     item.ItemRaritySnapshot,
                     item.Quantity
                 ))
-                .ToList()
+                .ToList(),
+            generation.OpenerHeroId
         );
     }
 }
