@@ -28,12 +28,11 @@ public sealed class ClaimChestContentsCommandHandler(
             cancellationToken
         );
 
-        ChestLootGeneration generation =
-            await chestLootRepository.GetGenerationAsync(
-                request.DungeonRunId,
-                request.ChestId,
-                cancellationToken
-            )
+        ChestLootGeneration generation = await chestLootRepository.GetGenerationAsync(
+            request.DungeonRunId,
+            request.ChestId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Chest '{request.ChestId}' of run '{request.DungeonRunId}' was not found."
             );
@@ -61,8 +60,10 @@ public sealed class ClaimChestContentsCommandHandler(
             );
         }
 
-        Inventory inventory =
-            await inventoryRepository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
+        Inventory inventory = await inventoryRepository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{request.HeroId}' was not found."
             );
@@ -73,9 +74,10 @@ public sealed class ClaimChestContentsCommandHandler(
         var itemInstances = new List<ItemInstance>();
         foreach (RewardItem rewardItem in reward.Items.OrderBy(rewardItem => rewardItem.ItemId))
         {
-            Item item =
-                await inventoryRepository.GetItemByIdAsync(rewardItem.ItemId, cancellationToken)
-                ?? throw new KeyNotFoundException($"Item '{rewardItem.ItemId}' was not found.");
+            Item item = await inventoryRepository.GetItemByIdAsync(
+                rewardItem.ItemId,
+                cancellationToken
+            ) ?? throw new KeyNotFoundException($"Item '{rewardItem.ItemId}' was not found.");
 
             List<ItemInstance> rewardInstances = CreateItemInstances(
                 reward,

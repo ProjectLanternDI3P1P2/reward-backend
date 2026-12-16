@@ -16,16 +16,17 @@ public sealed class EquipItemCommandHandler(
 {
     public async Task Handle(EquipItemCommand request, CancellationToken cancellationToken)
     {
-        Inventory inventory =
-            await repository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
+        Inventory inventory = await repository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{request.HeroId}' was not found."
             );
 
-        ItemInstance itemInstance =
-            inventory.ItemInstances.SingleOrDefault(instance =>
-                instance.Id == request.ItemInstanceId
-            )
+        ItemInstance itemInstance = inventory.ItemInstances.SingleOrDefault(instance =>
+            instance.Id == request.ItemInstanceId
+        )
             ?? throw new KeyNotFoundException(
                 $"Item instance '{request.ItemInstanceId}' was not found."
             );
@@ -58,8 +59,9 @@ public sealed class EquipItemCommandHandler(
             throw new InvalidOperationException("The required equipment slots are not configured.");
         }
 
-        EquipmentSlot requestedSlot =
-            compatibleSlots.SingleOrDefault(slot => slot.Id == request.SlotId)
+        EquipmentSlot requestedSlot = compatibleSlots.SingleOrDefault(slot =>
+            slot.Id == request.SlotId
+        )
             ?? throw new ItemNotEquippableException(
                 "The selected slot is not compatible with this item."
             );

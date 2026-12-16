@@ -8,9 +8,8 @@ public sealed class EquipmentConfiguration : IEntityTypeConfiguration<Equipment>
 {
     public void Configure(EntityTypeBuilder<Equipment> builder)
     {
-        builder.ToTable(
-            "equipment",
-            table => table.HasCheckConstraint("ck_equipment_quantity_one", "quantity = 1")
+        builder.ToTable("equipment", table =>
+            table.HasCheckConstraint("ck_equipment_quantity_one", "quantity = 1")
         );
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.HeroId).HasColumnName("hero_id");

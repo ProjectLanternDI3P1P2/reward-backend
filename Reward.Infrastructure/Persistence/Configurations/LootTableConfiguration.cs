@@ -10,14 +10,11 @@ public sealed class LootTableConfiguration : IEntityTypeConfiguration<LootTable>
     public void Configure(EntityTypeBuilder<LootTable> builder)
     {
         // Keep nullable floors compatible while validating all newly contextualized tables.
-        builder.ToTable(
-            "loot_table",
-            table =>
-            {
-                table.HasCheckConstraint("ck_loot_table_floor", "floor IS NULL OR floor > 0");
-                table.HasCheckConstraint("ck_loot_table_draw_count", "draw_count > 0");
-            }
-        );
+        builder.ToTable("loot_table", table =>
+        {
+            table.HasCheckConstraint("ck_loot_table_floor", "floor IS NULL OR floor > 0");
+            table.HasCheckConstraint("ck_loot_table_draw_count", "draw_count > 0");
+        });
         // Map context and draw fields to the established snake_case schema.
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.Name).HasColumnName("name");

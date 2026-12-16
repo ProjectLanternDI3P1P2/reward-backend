@@ -20,8 +20,7 @@ public sealed class CaptureCombatInventorySnapshotCommandHandler(
     {
         DateTimeOffset now = clock.UtcNow;
         // Every hero has a bag: one that never received an item gets its empty bag here.
-        Guid inventoryId =
-            await repository.LockInventoryAsync(request.HeroId, cancellationToken)
+        Guid inventoryId = await repository.LockInventoryAsync(request.HeroId, cancellationToken)
             ?? await repository.CreateInventoryAsync(
                 Inventory.CreateEmpty(request.HeroId, now),
                 cancellationToken

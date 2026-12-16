@@ -8,13 +8,11 @@ public sealed class ConsumableUseConfiguration : IEntityTypeConfiguration<Consum
 {
     public void Configure(EntityTypeBuilder<ConsumableUse> builder)
     {
-        builder.ToTable(
-            "consumable_use",
-            table =>
-                table.HasCheckConstraint(
-                    "ck_consumable_use_remaining_quantity",
-                    "remaining_quantity >= 0"
-                )
+        builder.ToTable("consumable_use", table =>
+            table.HasCheckConstraint(
+                "ck_consumable_use_remaining_quantity",
+                "remaining_quantity >= 0"
+            )
         );
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.HeroId).HasColumnName("hero_id");

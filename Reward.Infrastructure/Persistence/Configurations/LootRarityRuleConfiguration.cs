@@ -10,9 +10,8 @@ public sealed class LootRarityRuleConfiguration : IEntityTypeConfiguration<LootR
     public void Configure(EntityTypeBuilder<LootRarityRule> builder)
     {
         // Require positive rarity weights at the persistence boundary.
-        builder.ToTable(
-            "loot_rarity_rule",
-            table => table.HasCheckConstraint("ck_loot_rarity_rule_weight", "weight > 0")
+        builder.ToTable("loot_rarity_rule", table =>
+            table.HasCheckConstraint("ck_loot_rarity_rule_weight", "weight > 0")
         );
         // Map identifiers and weight using the shared database naming convention.
         builder.Property(x => x.Id).HasColumnName("id");

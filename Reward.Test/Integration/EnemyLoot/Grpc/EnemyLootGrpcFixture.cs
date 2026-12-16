@@ -17,8 +17,8 @@ public sealed class EnemyLootGrpcFixture : IAsyncLifetime
     public RewardEnemyLootService.RewardEnemyLootServiceClient CreateClient()
     {
         // Reuse one in-memory HTTP/2 channel while creating independent typed clients as needed.
-        TestServer server =
-            factory?.Server ?? throw new InvalidOperationException("Fixture not initialized.");
+        TestServer server = factory?.Server
+            ?? throw new InvalidOperationException("Fixture not initialized.");
         channel ??= GrpcChannel.ForAddress(
             "http://localhost",
             new GrpcChannelOptions { HttpHandler = server.CreateHandler() }

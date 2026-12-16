@@ -16,14 +16,15 @@ public sealed class ConsumeCombatConsumableCommandHandler(
         CancellationToken cancellationToken
     )
     {
-        Guid inventoryId =
-            await repository.LockInventoryAsync(request.HeroId, cancellationToken)
+        Guid inventoryId = await repository.LockInventoryAsync(request.HeroId, cancellationToken)
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{request.HeroId}' was not found."
             );
-        RunInventorySession session =
-            await repository.GetSessionAsync(inventoryId, request.RunId, cancellationToken)
-            ?? throw new RunInventorySessionNotFoundException(request.HeroId, request.RunId);
+        RunInventorySession session = await repository.GetSessionAsync(
+            inventoryId,
+            request.RunId,
+            cancellationToken
+        ) ?? throw new RunInventorySessionNotFoundException(request.HeroId, request.RunId);
 
         RunConsumableUse? existing = await repository.LockAndGetUseAsync(
             request.IdempotencyKey,
@@ -47,8 +48,7 @@ public sealed class ConsumeCombatConsumableCommandHandler(
         }
 
         session.EnsureActive();
-        RunItemState item =
-            session.ItemStates.SingleOrDefault(x => x.Id == request.RunItemId)
+        RunItemState item = session.ItemStates.SingleOrDefault(x => x.Id == request.RunItemId)
             ?? throw new RunItemNotInSessionException(request.RunItemId, session.Id);
         DateTimeOffset now = clock.UtcNow;
         item.Consume(now);

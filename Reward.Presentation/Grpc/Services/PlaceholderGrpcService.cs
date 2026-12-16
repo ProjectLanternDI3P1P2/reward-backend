@@ -19,8 +19,7 @@ public sealed class PlaceholderGrpcService(IPlaceholderRepository repository)
             );
         }
 
-        var placeholder =
-            await repository.GetByIdAsync(placeholderId, context.CancellationToken)
+        var placeholder = await repository.GetByIdAsync(placeholderId, context.CancellationToken)
             ?? throw new RpcException(new Status(StatusCode.NotFound, "Placeholder not found."));
 
         return new PlaceholderReply { Id = placeholder.Id.ToString(), Name = placeholder.Name };
