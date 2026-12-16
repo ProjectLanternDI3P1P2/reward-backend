@@ -36,9 +36,9 @@ implements: `RewardPlayerService` (ADR-0018).
    | Player unreachable or not implemented | **503**, access is never granted by default |
    | Owner | The handler runs; the verified profile is stored per request (`HeroAccessContext`) |
 
-3. **Only player requests are checked.** Internal gRPC calls (`application/grpc`,
-   port 8081) from Combat and Dungeon are trusted service calls and are not
-   player requests (`ICallerContext`).
+3. **Only player requests are checked.** The server identifies internal gRPC
+   calls from Combat and Dungeon using endpoint metadata. All requests to
+   the public controllers require the gateway identity for hero operations.
 4. **Equip uses the verified profile.** It no longer asks the profile client
    itself: a single Player call per request, and equipping is refused without a
    verified hero.

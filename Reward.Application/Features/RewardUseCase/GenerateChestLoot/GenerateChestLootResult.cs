@@ -10,7 +10,8 @@ public sealed record GenerateChestLootResult(
     string Difficulty,
     bool AlreadyGenerated,
     string State,
-    IReadOnlyList<GeneratedChestLootItem> Items
+    IReadOnlyList<GeneratedChestLootItem> Items,
+    Guid? OpenerHeroId = null
 );
 
 /// <summary>Describes one aggregated catalogue item in a chest reward.</summary>

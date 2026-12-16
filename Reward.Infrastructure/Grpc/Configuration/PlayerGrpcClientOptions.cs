@@ -10,8 +10,8 @@ public sealed class PlayerGrpcClientOptions
     public int TimeoutSeconds { get; init; } = 2;
 
     /// <summary>
-    /// Local development only: answer every participation question with "participant",
-    /// until Player implements RewardPlayerService. Never enable outside a developer machine.
+    /// Explicit opt-in for isolated local development without Player. Bypasses
+    /// ownership and participation checks and must remain off for multiplayer.
     /// </summary>
     public bool UseDevelopmentMock { get; init; }
 }

@@ -17,7 +17,7 @@ namespace Reward.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -83,6 +83,10 @@ namespace Reward.Infrastructure.Migrations
                     b.Property<Guid>("LootTableId")
                         .HasColumnType("uuid")
                         .HasColumnName("loot_table_id");
+
+                    b.Property<Guid?>("OpenerHeroId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opener_hero_id");
 
                     b.Property<Guid>("RewardId")
                         .HasColumnType("uuid")

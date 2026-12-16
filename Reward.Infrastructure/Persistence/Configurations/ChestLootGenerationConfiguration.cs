@@ -24,6 +24,7 @@ public sealed class ChestLootGenerationConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.CommandId).HasColumnName("command_id");
         builder.Property(x => x.DungeonRunId).HasColumnName("dungeon_run_id");
         builder.Property(x => x.ChestId).HasColumnName("chest_id");
+        builder.Property(x => x.OpenerHeroId).HasColumnName("opener_hero_id");
         builder.Property(x => x.LootTableId).HasColumnName("loot_table_id");
         builder.Property(x => x.Floor).HasColumnName("floor");
         builder.Property(x => x.Difficulty).HasColumnName("difficulty").HasMaxLength(50);

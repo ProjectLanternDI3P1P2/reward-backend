@@ -38,8 +38,11 @@ public sealed class ClaimChestContentsCommandHandler(
             );
         RewardEntity reward = generation.Reward;
 
-        // Loot is generated without a recipient and the hero who claims it becomes its
-        // owner, so a reward that already has a hero means the chest is empty.
+        // Ownership of a hero alone is insufficient. Only the original opener may
+        // collect or replay a claim, even after a timeout or a failed capacity check.
+        if (generation.OpenerHeroId != request.HeroId)
+            throw new KeyNotFoundException("Chest unavailable for this hero.");
+
         if (reward.HeroId != Guid.Empty)
         {
             chestLootRepository.AddOutboxMessage(

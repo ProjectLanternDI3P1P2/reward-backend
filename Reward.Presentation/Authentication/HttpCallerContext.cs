@@ -6,7 +6,7 @@ namespace Reward.Presentation.Authentication;
 /// Identifies the caller of the current HTTP request. The API Gateway authenticates the
 /// Keycloak token and forwards the subject as X-User-Id (ADR-GLOB-004); Reward trusts that
 /// header only because the public HTTP API is reachable through the gateway alone.
-/// gRPC calls (application/grpc, internal port) come from trusted services, not players.
+/// Only an endpoint mapped by the gRPC server is an internal service call.
 /// </summary>
 public sealed class HttpCallerContext(IHttpContextAccessor accessor) : ICallerContext
 {
@@ -18,10 +18,10 @@ public sealed class HttpCallerContext(IHttpContextAccessor accessor) : ICallerCo
         {
             HttpContext? context = accessor.HttpContext;
             return context is not null
-                && context.Request.ContentType?.StartsWith(
-                    "application/grpc",
-                    StringComparison.OrdinalIgnoreCase
-                ) != true;
+                && context
+                    .GetEndpoint()
+                    ?.Metadata.GetMetadata<global::Grpc.AspNetCore.Server.GrpcMethodMetadata>()
+                    is null;
         }
     }
 

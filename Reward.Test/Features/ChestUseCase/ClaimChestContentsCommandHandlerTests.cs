@@ -307,6 +307,7 @@ public sealed class ClaimChestContentsCommandHandlerTests
             Id = Guid.NewGuid(),
             DungeonRunId = dungeonRunId,
             ChestId = chestId,
+            OpenerHeroId = heroId,
             RewardId = reward.Id,
             Reward = reward,
         };

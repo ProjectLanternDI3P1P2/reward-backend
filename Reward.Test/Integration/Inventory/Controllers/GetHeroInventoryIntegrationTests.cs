@@ -71,6 +71,10 @@ public sealed class GetHeroInventoryIntegrationTests(InventoryControllerFixture 
         );
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(
+            TestContext.Current.CancellationToken
+        );
+        body.GetProperty("code").GetString().Should().Be("INVENTORY_NOT_CREATED");
     }
 
     [Fact]
@@ -90,6 +94,7 @@ public sealed class GetHeroInventoryIntegrationTests(InventoryControllerFixture 
         string body = await response.Content.ReadAsStringAsync(
             TestContext.Current.CancellationToken
         );
+        body.Should().NotContain("INVENTORY_NOT_CREATED");
         body.Should().NotContain("Obsidian Blade").And.NotContain("Health Potion");
     }
 

@@ -32,6 +32,8 @@ public sealed class GenerateChestLootGrpcIntegrationTests(ChestLootGrpcFixture f
             " normal "
         );
 
+        request.OpenerHeroId = Guid.NewGuid().ToString();
+
         // Act through the generated gRPC client and complete transaction pipeline.
         ChestLootReply reply = await Fixture
             .CreateClient()
@@ -42,6 +44,8 @@ public sealed class GenerateChestLootGrpcIntegrationTests(ChestLootGrpcFixture f
             .ResponseAsync;
 
         // Assert the transport response exposes normalized context and aggregated loot.
+        reply.OpenerHeroId.Should().Be(request.OpenerHeroId);
+        reply.AlreadyClaimed.Should().BeFalse();
         reply.AlreadyGenerated.Should().BeFalse();
         reply.Difficulty.Should().Be("NORMAL");
         reply.Items.Should().ContainSingle();
@@ -316,26 +320,19 @@ public sealed class GenerateChestLootGrpcIntegrationTests(ChestLootGrpcFixture f
         Guid chestId = Guid.NewGuid();
         RewardLootService.RewardLootServiceClient client = Fixture.CreateClient();
 
-        // Act concurrently so PostgreSQL must serialize both command transactions.
-        Task<ChestLootReply>[] calls =
-        [
-            client
-                .GenerateChestLootAsync(
-                    CreateRequest(Guid.NewGuid(), runId, chestId, 1, "NORMAL"),
-                    cancellationToken: TestContext.Current.CancellationToken
-                )
-                .ResponseAsync,
-            client
-                .GenerateChestLootAsync(
-                    CreateRequest(Guid.NewGuid(), runId, chestId, 1, "NORMAL"),
-                    cancellationToken: TestContext.Current.CancellationToken
-                )
-                .ResponseAsync,
-        ];
-        ChestLootReply[] replies = await Task.WhenAll(calls);
+        var first = CreateRequest(Guid.NewGuid(), runId, chestId, 1, "NORMAL");
+        var second = CreateRequest(Guid.NewGuid(), runId, chestId, 1, "NORMAL");
+        first.OpenerHeroId = Guid.NewGuid().ToString();
+        second.OpenerHeroId = Guid.NewGuid().ToString();
+        var token = TestContext.Current.CancellationToken;
+        ChestLootReply[] replies = await Task.WhenAll(
+            client.GenerateChestLootAsync(first, cancellationToken: token).ResponseAsync,
+            client.GenerateChestLootAsync(second, cancellationToken: token).ResponseAsync
+        );
 
-        // Assert one call generated and the waiter replayed exactly the same reward.
         replies.Count(reply => reply.AlreadyGenerated).Should().Be(1);
+        string winner = replies[0].AlreadyGenerated ? second.OpenerHeroId : first.OpenerHeroId;
+        replies.Should().OnlyContain(reply => reply.OpenerHeroId == winner);
         replies.Select(reply => reply.RewardId).Distinct().Should().ContainSingle();
         replies[0].Items.Should().BeEquivalentTo(replies[1].Items);
 
