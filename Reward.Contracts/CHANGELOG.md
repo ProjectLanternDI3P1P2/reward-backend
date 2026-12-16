@@ -1,5 +1,17 @@
 # Changelog
 
+## [8.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v7.0.0...contracts-v8.0.0) (2026-12-16)
+
+
+### Added
+
+* **inventory:** give items stats, create the bag on the first chest claim ([03c5469](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/03c546974380aee9119e8a99a02ded58744478c4))
+
+
+### Fixed
+
+* **chest-loot:** reserve loot for the first authenticated opener ([a4daf46](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/a4daf468fbd76edd3f922c168f3967b2dc2f758f))
+
 ## [7.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v6.0.0...contracts-v7.0.0) (2026-12-15)
 
 
