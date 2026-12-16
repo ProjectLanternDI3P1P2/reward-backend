@@ -78,6 +78,31 @@ Run all tests with:
 dotnet test --solution Reward.Presentation.slnx
 ```
 
+## Combat XP
+
+A winning combat produces a single XP amount for Dungeon’s combat roster.
+Reward forwards the full roster, including fallen heroes. Progression checks
+Player’s departure times and excludes anyone who left before combat ended.
+A loss earns no XP and leaves previous victories intact.
+This flow is independent of item drops, inventory capacity, survival and the
+eventual run outcome.
+
+Version 1 uses the frozen run level `D` and encounter floor `F` from 1 to 4.
+The mean is `100 × 1.35^(F − 1) × (1 + 0.20 × (D − 1) + 0.02 × (D − 1)²)`.
+Reward draws a uniform integer between 80% and 120% of that mean, inclusive.
+Both endpoints use decimal arithmetic and round midpoints away from zero.
+
+The first delivery locks the combat key and commits the roll, formula version
+and complete outgoing protobuf in `combat_xp_roll`. Redelivery reads the same
+decision by `combat_id`. This table doubles as an outbox. The worker publishes
+pending rows with mandatory routing and confirms, preserving the original
+message ID and bytes on retries. Progression deduplicates individual credits by
+`(combat_id, hero_id)`.
+
+See [broker and migration configuration](docs/deployment-configuration.md#xp-de-combat).
+Set `REWARD_TEST_RABBITMQ_CONNECTION` alongside the PostgreSQL test connection
+to exercise redelivery and recovery from an unroutable XP publication.
+
 ## Run reward distribution
 
 `GET /api/rewards/v1/runs/{dungeonRunId}/rewards` returns the run's reward
@@ -270,15 +295,15 @@ See [Tests](#tests) above and the detailed
      long-lived branch, and `dev` is the one that matters (ADR-0005).
    - **Administration → Analysis method**: switch **Automatic Analysis off**.
      Left on, it competes with the scanner and every CI analysis fails.
-   - **Administration → New code**: number of days, 30.
+   - **Administration → New code**: previous version (ADR-0005).
 3. Add `SONAR_TOKEN` and `BOT_TOKEN` as secrets. `BOT_TOKEN`, not the default
    `GITHUB_TOKEN`: a pull request opened by the latter triggers no workflow, so
    the release pull request would never get a CI run.
 4. Set `dev` as the default branch and protect both `dev` and `main`. Required
    checks: `Lint / dotnet format`, `Test / dotnet test`, `Build / dotnet build`,
-   `Trivy Security Scan`, `GitHub Actions audit`, `Commitlint`. **Not** `SonarQube Cloud scan`:
-   it is skipped on Dependabot pull requests, and a required check that never
-   runs blocks them forever. Keep "require linear history" **off**, or the merge
+   `Trivy Security Scan`, `GitHub Actions audit`, `Commitlint`,
+   `SonarQube Cloud scan` (ADR-0040). The last one is skipped on Dependabot pull
+   requests, which GitHub counts as a success. Keep "require linear history" **off**, or the merge
    commits this flow depends on become impossible.
 5. Add one ruleset on `dev` and `main` allowing **merge commits** only, so the
    merge strategy is enforced rather than merely written down (ADR-0007). No

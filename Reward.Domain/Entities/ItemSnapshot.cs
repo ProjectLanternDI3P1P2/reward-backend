@@ -8,5 +8,4 @@ public sealed class ItemSnapshot
     public DateTimeOffset CreatedAt { get; set; }
     public int Quantity { get; set; }
     public InventorySnapshot InventorySnapshot { get; set; } = null!;
-    public ItemInstance ItemInstance { get; set; } = null!;
 }

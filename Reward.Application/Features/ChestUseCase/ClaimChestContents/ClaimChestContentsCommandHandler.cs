@@ -127,15 +127,7 @@ public sealed class ClaimChestContentsCommandHandler(
 
     private Inventory CreateInventory(Guid heroId, DateTimeOffset now)
     {
-        var inventory = new Inventory
-        {
-            Id = Guid.NewGuid(),
-            HeroId = heroId,
-            ItemCapacity = Inventory.MaximumItemSlots,
-            PotionCapacity = Inventory.MaximumPotionSlots,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
+        Inventory inventory = Inventory.CreateEmpty(heroId, now);
         inventoryRepository.AddInventory(inventory);
         return inventory;
     }

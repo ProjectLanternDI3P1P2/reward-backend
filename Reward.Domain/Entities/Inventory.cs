@@ -16,6 +16,18 @@ public sealed class Inventory
     public ICollection<ItemInstance> ItemInstances { get; set; } = new List<ItemInstance>();
     public ICollection<InventorySnapshot> Snapshots { get; set; } = new List<InventorySnapshot>();
 
+    /// <summary>The empty bag every hero starts with, at full capacity.</summary>
+    public static Inventory CreateEmpty(Guid heroId, DateTimeOffset now) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            HeroId = heroId,
+            ItemCapacity = MaximumItemSlots,
+            PotionCapacity = MaximumPotionSlots,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+
     public void Receive(ItemInstance itemInstance)
     {
         ArgumentNullException.ThrowIfNull(itemInstance);

@@ -24,6 +24,12 @@ public static class MessagingServiceRegistration
         services.AddScoped<OutboxDispatcher>();
         services.AddSingleton<IChestLootLogWriter, ChestLootLogWriter>();
 
+        // Combat XP and item delivery are independent, including when item publishing is disabled.
+        if (options.ConsumeCombatXp)
+        {
+            services.AddHostedService<CombatXpWorker>();
+        }
+
         // Preserve pending outbox rows when RabbitMQ is intentionally disabled.
         if (!options.Enabled)
         {
@@ -38,6 +44,17 @@ public static class MessagingServiceRegistration
 
     private static void Validate(RabbitMqOptions options)
     {
+        if (
+            options.ConsumeCombatXp
+            && (
+                string.IsNullOrWhiteSpace(options.CombatResolvedQueueName)
+                || string.IsNullOrWhiteSpace(options.CombatXpExchangeName)
+            )
+        )
+        {
+            throw new InvalidOperationException("The combat XP queue and exchange are required.");
+        }
+
         if (options.Port is < 1 or > 65535)
         {
             throw new InvalidOperationException("RabbitMq:Port must be between 1 and 65535.");

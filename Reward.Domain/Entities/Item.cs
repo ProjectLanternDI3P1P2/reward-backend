@@ -8,6 +8,7 @@ public sealed class Item
     public string Name { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public int LevelRequired { get; set; }
+    public int BaseDamage { get; set; }
     public bool Stackable { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -15,5 +16,6 @@ public sealed class Item
     public Rarity Rarity { get; set; } = null!;
     public ICollection<ItemInstance> Instances { get; set; } = new List<ItemInstance>();
     public ICollection<ItemClassTag> ClassTags { get; set; } = new List<ItemClassTag>();
+    public ICollection<ItemEffect> Effects { get; set; } = new List<ItemEffect>();
     public ICollection<ItemModifier> Modifiers { get; set; } = new List<ItemModifier>();
 }

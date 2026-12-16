@@ -1,0 +1,115 @@
+syntax = "proto3";
+
+package reward.v1;
+
+option csharp_namespace = "Reward.Contracts.V1";
+
+import "google/protobuf/timestamp.proto";
+
+// Rewards owns run inventory. Combat owns stat calculation and consumable effects.
+service RewardCombatService {
+  rpc GetCombatInventorySnapshot (GetCombatInventorySnapshotRequest) returns (CombatInventorySnapshot);
+  rpc ConsumeCombatConsumable (ConsumeCombatConsumableRequest) returns (ConsumeCombatConsumableReply);
+}
+
+message GetCombatInventorySnapshotRequest {
+  // Both UUIDs are required. The first call initializes the hero's inventory for this run.
+  string hero_id = 1;
+  string run_id = 2;
+}
+
+message CombatInventorySnapshot {
+  string hero_id = 1;
+  string run_id = 2;
+  // Absent if no weapon is equipped in the right hand.
+  CombatWeapon active_weapon = 3;
+  repeated CombatConsumable consumables = 4;
+  // Modifiers from equipped items other than the active weapon, once per run item.
+  repeated CombatEquipmentModifier equipment_modifiers = 5;
+  google.protobuf.Timestamp captured_at = 6;
+}
+
+message CombatWeapon {
+  string item_id = 1;
+  // Absent if the run item has no permanent instance.
+  optional string item_instance_id = 2;
+  string name = 3;
+  // Raw catalogue damage before Combat applies any modifier; zero if unconfigured.
+  int32 base_damage = 4;
+  repeated WeaponModifier modifiers = 5;
+  // Identifier of the equipped item in this run.
+  string run_item_id = 6;
+}
+
+enum ModifierStat {
+  MODIFIER_STAT_UNSPECIFIED = 0;
+  MODIFIER_STAT_ATTACK = 1;
+  MODIFIER_STAT_DEFENSE = 2;
+  MODIFIER_STAT_SPEED = 3;
+}
+
+enum ModifierType {
+  MODIFIER_TYPE_UNSPECIFIED = 0;
+  MODIFIER_TYPE_FLAT = 1;
+  MODIFIER_TYPE_PERCENT = 2;
+}
+
+message WeaponModifier {
+  ModifierStat stat = 1;
+  ModifierType type = 2;
+  // FLAT is in stat units. PERCENT is in percentage points: 10 means +10%.
+  double value = 3;
+}
+
+message CombatEquipmentModifier {
+  string item_id = 1;
+  optional string item_instance_id = 2;
+  string run_item_id = 3;
+  WeaponModifier modifier = 4;
+}
+
+enum ConsumableEffectCode {
+  CONSUMABLE_EFFECT_UNSPECIFIED = 0;
+  CONSUMABLE_EFFECT_RESTORE_HP = 1;
+  CONSUMABLE_EFFECT_RESTORE_MANA = 2;
+  CONSUMABLE_EFFECT_REGEN_HP = 3;
+  CONSUMABLE_EFFECT_BUFF_ATTACK = 4;
+  CONSUMABLE_EFFECT_BUFF_DEFENSE = 5;
+}
+
+// Rewards describes the effect. Combat applies it and owns its resolution rules.
+message ConsumableEffect {
+  ConsumableEffectCode effect_code = 1;
+  // FLAT and PERCENT are the valid value types for an effect.
+  ModifierType value_type = 2;
+  // PERCENT is in percentage points: 25 means 25%. RESTORE and REGEN use maximum HP or mana.
+  // REGEN_HP applies this value each turn for duration_turns turns.
+  double value = 3;
+  // Zero means the effect is immediate.
+  int32 duration_turns = 4;
+}
+
+message CombatConsumable {
+  // Pass this UUID to ConsumeCombatConsumable to decrement this run stack.
+  string run_item_id = 1;
+  string item_id = 2;
+  string name = 3;
+  string category = 4;
+  int32 quantity = 5;
+  // Empty when the catalogue item has no configured effects.
+  repeated ConsumableEffect effects = 6;
+}
+
+message ConsumeCombatConsumableRequest {
+  string hero_id = 1;
+  string run_id = 2;
+  string run_item_id = 3;
+  // Globally unique operation key. Retry the same request with the same key.
+  string idempotency_key = 4;
+}
+
+message ConsumeCombatConsumableReply {
+  string run_item_id = 1;
+  // The quantity immediately after the original use, even on a later retry.
+  int32 remaining_quantity = 2;
+}

@@ -19,7 +19,7 @@ public static class TelemetryExtension
 {
     public static WebApplicationBuilder ConfigureTelemetry(this WebApplicationBuilder builder)
     {
-        IConfiguration configuration = builder.Configuration;
+        ConfigurationManager configuration = builder.Configuration;
         if (
             string.Equals(
                 configuration["OTEL_SDK_DISABLED"],

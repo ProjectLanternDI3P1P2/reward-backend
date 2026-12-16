@@ -36,28 +36,36 @@ public sealed class InventoryMetricsBehavior<TRequest, TResponse>(RewardMetrics 
         }
 
         long started = Stopwatch.GetTimestamp();
-        string outcome = MetricValues.Outcome.Error;
+        TResponse response;
         try
         {
-            TResponse response = await next(cancellationToken);
-            outcome = response switch
-            {
-                ConsumeConsumableResult { AlreadyConsumed: true } => MetricValues.Outcome.Replayed,
-                AddItemToInventoryResult { AlreadyExists: true } => MetricValues.Outcome.Replayed,
-                _ => MetricValues.Outcome.Success,
-            };
-            return response;
+            response = await next(cancellationToken);
         }
         catch (Exception exception)
         {
-            outcome = OutcomeOf(exception);
+            metrics.RecordInventoryAction(
+                action,
+                OutcomeOf(exception),
+                Stopwatch.GetElapsedTime(started)
+            );
             throw;
         }
-        finally
-        {
-            metrics.RecordInventoryAction(action, outcome, Stopwatch.GetElapsedTime(started));
-        }
+
+        metrics.RecordInventoryAction(
+            action,
+            OutcomeOf(response),
+            Stopwatch.GetElapsedTime(started)
+        );
+        return response;
     }
+
+    private static string OutcomeOf(TResponse response) =>
+        response switch
+        {
+            ConsumeConsumableResult { AlreadyConsumed: true } => MetricValues.Outcome.Replayed,
+            AddItemToInventoryResult { AlreadyExists: true } => MetricValues.Outcome.Replayed,
+            _ => MetricValues.Outcome.Success,
+        };
 
     private static string? ActionOf(TRequest request) =>
         request switch

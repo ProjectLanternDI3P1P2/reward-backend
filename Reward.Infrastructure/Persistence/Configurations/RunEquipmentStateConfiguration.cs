@@ -21,7 +21,7 @@ public sealed class RunEquipmentStateConfiguration : IEntityTypeConfiguration<Ru
         builder.HasIndex(x => new { x.RunInventorySessionId, x.SlotId }).IsUnique();
         builder
             .HasOne(x => x.RunInventorySession)
-            .WithMany()
+            .WithMany(x => x.EquipmentStates)
             .HasForeignKey(x => x.RunInventorySessionId)
             .OnDelete(DeleteBehavior.Cascade);
         builder

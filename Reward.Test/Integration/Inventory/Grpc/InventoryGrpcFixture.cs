@@ -14,7 +14,11 @@ public sealed class InventoryGrpcFixture : IAsyncLifetime
     public IServiceProvider Services =>
         factory?.Services ?? throw new InvalidOperationException("Fixture not initialized.");
 
-    public RewardInventoryService.RewardInventoryServiceClient CreateClient()
+    public RewardInventoryService.RewardInventoryServiceClient CreateClient() => new(GetChannel());
+
+    public RewardCombatService.RewardCombatServiceClient CreateCombatClient() => new(GetChannel());
+
+    private GrpcChannel GetChannel()
     {
         TestServer server =
             factory?.Server ?? throw new InvalidOperationException("Fixture not initialized.");
@@ -23,7 +27,7 @@ public sealed class InventoryGrpcFixture : IAsyncLifetime
             new GrpcChannelOptions { HttpHandler = server.CreateHandler() }
         );
 
-        return new RewardInventoryService.RewardInventoryServiceClient(channel);
+        return channel;
     }
 
     public async ValueTask InitializeAsync()

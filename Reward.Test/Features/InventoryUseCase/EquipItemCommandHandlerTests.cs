@@ -116,6 +116,49 @@ public sealed class EquipItemCommandHandlerTests
         );
     }
 
+    [Theory]
+    [InlineData(ItemCategory.Weapon, EquipmentSlotName.RightHand, null)]
+    [InlineData(ItemCategory.Sword, EquipmentSlotName.RightHand, null)]
+    [InlineData(
+        ItemCategory.TwoHandedSword,
+        EquipmentSlotName.RightHand,
+        EquipmentSlotName.LeftHand
+    )]
+    [InlineData(ItemCategory.Shield, EquipmentSlotName.LeftHand, null)]
+    [InlineData(ItemCategory.Armor, EquipmentSlotName.Body, null)]
+    [InlineData(ItemCategory.Ring, EquipmentSlotName.Jewelry1, EquipmentSlotName.Jewelry2)]
+    [InlineData(ItemCategory.Amulet, EquipmentSlotName.Jewelry1, EquipmentSlotName.Jewelry2)]
+    public async Task Handle_WithEquippableCategory_RequestsItsCompatibleSlots(
+        ItemCategory category,
+        EquipmentSlotName firstSlot,
+        EquipmentSlotName? secondSlot
+    )
+    {
+        EquipmentSlot first = CreateSlot(firstSlot.ToCode());
+        EquipmentSlot[] slots = secondSlot is { } second
+            ? [first, CreateSlot(second.ToCode())]
+            : [first];
+        string[] expectedNames = slots.Select(slot => slot.Name).ToArray();
+        ItemInstance item = CreateItemInstance(category.ToCode());
+        var repository = CreateRepository(item);
+        SetupSlots(repository, slots);
+        var handler = CreateHandler(repository);
+
+        await handler.Handle(
+            new EquipItemCommand(WarriorHeroId, item.Id, first.Id),
+            TestContext.Current.CancellationToken
+        );
+
+        repository.Verify(
+            candidate =>
+                candidate.GetEquipmentSlotsByNamesAsync(
+                    It.Is<IReadOnlyCollection<string>>(names => names.SequenceEqual(expectedNames)),
+                    It.IsAny<CancellationToken>()
+                ),
+            Times.Once
+        );
+    }
+
     [Fact]
     public async Task Handle_ReservedItem_RejectsTheEquipment()
     {
@@ -190,6 +233,42 @@ public sealed class EquipItemCommandHandlerTests
             );
 
         await action.Should().ThrowAsync<ItemNotEquippableException>();
+    }
+
+    [Fact]
+    public async Task Handle_CategoryWithoutSlot_RejectsTheEquipment()
+    {
+        ItemInstance potion = CreateItemInstance("POTION");
+        var repository = CreateRepository(potion);
+
+        Func<Task> action = () =>
+            CreateHandler(repository)
+                .Handle(
+                    new EquipItemCommand(WarriorHeroId, potion.Id, Guid.NewGuid()),
+                    TestContext.Current.CancellationToken
+                );
+
+        await action.Should().ThrowAsync<ItemNotEquippableException>();
+        potion.Status.Should().Be(ItemInstanceStatus.Available);
+    }
+
+    [Fact]
+    public async Task Handle_MissingSlotInDatabase_FailsInsteadOfEquippingHalfAnItem()
+    {
+        EquipmentSlot rightHand = CreateSlot("RIGHT_HAND");
+        ItemInstance twoHandedSword = CreateItemInstance("TWO_HANDED_SWORD");
+        var repository = CreateRepository(twoHandedSword);
+        SetupSlots(repository, rightHand);
+
+        Func<Task> action = () =>
+            CreateHandler(repository)
+                .Handle(
+                    new EquipItemCommand(WarriorHeroId, twoHandedSword.Id, rightHand.Id),
+                    TestContext.Current.CancellationToken
+                );
+
+        await action.Should().ThrowAsync<InvalidOperationException>();
+        repository.Verify(r => r.AddEquipment(It.IsAny<Equipment>()), Times.Never);
     }
 
     [Fact]

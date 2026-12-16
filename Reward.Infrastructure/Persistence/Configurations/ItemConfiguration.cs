@@ -8,7 +8,11 @@ public sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
 {
     public void Configure(EntityTypeBuilder<Item> builder)
     {
-        builder.ToTable("item");
+        builder.ToTable(
+            "item",
+            table => table.HasCheckConstraint("ck_item_base_damage", "base_damage >= 0")
+        );
+        builder.Property(x => x.BaseDamage).HasColumnName("base_damage").HasDefaultValue(0);
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.CategoryId).HasColumnName("category_id");
         builder.Property(x => x.RarityId).HasColumnName("rarity_id");

@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.6.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.5.0...v1.6.0) (2026-12-15)
+
+
+### Added
+
+* **reward:** persist one XP roll per winning combat ([3746ea0](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/3746ea0862ccea4e3aed866e4f1d53bcc694dcb7))
+
+## [1.5.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.4.1...v1.5.0) (2026-12-15)
+
+
+### Added
+
+* **contracts:** describe the combat effects of consumables ([4c7cf56](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/4c7cf56b4a756519a111f0b149d9ea542f193118))
+* **contracts:** expose the combat inventory snapshot of a hero for a run ([26d918f](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/26d918f32ee7f1417175d637ebe91cbf074e5b03))
+* **contracts:** expose the combat inventory snapshot of a hero for a run ([aca8eb0](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/aca8eb0c856da4053c383e7f07cb9282b7a08fcb))
+
+
+### Fixed
+
+* **inventory:** give every hero a bag ([b75e9bd](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/b75e9bd43059ee805691772dbc2088f99e7fe537))
+* **inventory:** give every hero a bag ([46cfda2](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/46cfda2898d906aeef90a26599057e506fbb209f))
+
+
+### Changed
+
+* **contracts:** drop the antidote consumable effect ([8473f4a](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/8473f4ade8f02a880c8a60e9910d1d293932bdad))
+* **reward:** align the combat inventory snapshot with repository conventions ([8379398](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/8379398cda39b4b1381ba2b5c11d62d7be30b5eb))
+
 ## [1.4.1](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.4.0...v1.4.1) (2026-11-27)
 
 
