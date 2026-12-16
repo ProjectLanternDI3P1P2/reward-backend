@@ -11,6 +11,24 @@ service RewardEnemyLootService {
   // equipment item of Rare rarity or higher from its loot table. Replaying the same
   // enemy returns the loot already granted instead of drawing it again.
   rpc GrantEnemyLoot (GrantEnemyLootRequest) returns (EnemyLootReply);
+
+  // End-of-combat saga, step 1. Draws and persists the enemy loot like GrantEnemyLoot, but
+  // as a pending reward whose items are reserved: they show in the inventory as reserved
+  // and cannot be used until the loot is confirmed. participants.player_id may be empty.
+  // Replaying returns the loot already reserved; reserving released loot is refused with
+  // FAILED_PRECONDITION.
+  rpc ReserveEnemyLoot (GrantEnemyLootRequest) returns (EnemyLootReply);
+
+  // End-of-combat saga, step 3 when Dungeon accepted the result. Applies the pending loot
+  // of the given enemies and makes its items usable. Idempotent; confirming released loot
+  // is refused with FAILED_PRECONDITION.
+  rpc ConfirmEnemyLoot (SettleEnemyLootRequest) returns (SettleEnemyLootReply);
+
+  // End-of-combat saga, compensation when Dungeon refused the result for good. Releases the
+  // pending loot of the given enemies and removes its items. Idempotent; an enemy without
+  // reserved loot is ignored, and releasing confirmed loot is refused with
+  // FAILED_PRECONDITION.
+  rpc ReleaseEnemyLoot (SettleEnemyLootRequest) returns (SettleEnemyLootReply);
 }
 
 enum EnemyKind {
@@ -71,4 +89,17 @@ message EnemyLootItem {
   // Empty when the stack was later consumed or removed.
   string item_instance_id = 2;
   int32 quantity = 3;
+}
+
+message SettleEnemyLootRequest {
+  string run_id = 1;
+  // The enemy_id values sent to ReserveEnemyLoot, at least one.
+  repeated string enemy_ids = 2;
+}
+
+message SettleEnemyLootReply {
+  // Rewards settled by this call.
+  int32 settled_reward_count = 1;
+  // Rewards an earlier call had already settled the same way.
+  int32 already_settled_reward_count = 2;
 }
