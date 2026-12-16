@@ -10,17 +10,14 @@ public sealed class ChestLootGenerationConfiguration : IEntityTypeConfiguration<
     public void Configure(EntityTypeBuilder<ChestLootGeneration> builder)
     {
         // Enforce the same normalized context invariants as the application boundary.
-        builder.ToTable(
-            "chest_loot_generation",
-            table =>
-            {
-                table.HasCheckConstraint("ck_chest_loot_generation_floor", "floor > 0");
-                table.HasCheckConstraint(
-                    "ck_chest_loot_generation_difficulty_uppercase",
-                    "difficulty = upper(difficulty)"
-                );
-            }
-        );
+        builder.ToTable("chest_loot_generation", table =>
+        {
+            table.HasCheckConstraint("ck_chest_loot_generation_floor", "floor > 0");
+            table.HasCheckConstraint(
+                "ck_chest_loot_generation_difficulty_uppercase",
+                "difficulty = upper(difficulty)"
+            );
+        });
 
         // Keep persistence names aligned with the shared snake_case schema.
         builder.Property(x => x.Id).HasColumnName("id");

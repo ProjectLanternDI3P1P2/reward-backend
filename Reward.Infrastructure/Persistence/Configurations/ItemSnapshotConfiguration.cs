@@ -8,9 +8,8 @@ public sealed class ItemSnapshotConfiguration : IEntityTypeConfiguration<ItemSna
 {
     public void Configure(EntityTypeBuilder<ItemSnapshot> builder)
     {
-        builder.ToTable(
-            "item_snapshot",
-            table => table.HasCheckConstraint("ck_item_snapshot_quantity", "quantity >= 0")
+        builder.ToTable("item_snapshot", table =>
+            table.HasCheckConstraint("ck_item_snapshot_quantity", "quantity >= 0")
         );
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.InventorySnapshotId).HasColumnName("inventory_snapshot_id");

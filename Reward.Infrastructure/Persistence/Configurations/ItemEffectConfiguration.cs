@@ -9,17 +9,15 @@ public sealed class ItemEffectConfiguration : IEntityTypeConfiguration<ItemEffec
 {
     public void Configure(EntityTypeBuilder<ItemEffect> builder)
     {
-        builder.ToTable(
-            "item_effect",
-            table =>
-                table.HasCheckConstraint(
-                    "ck_item_effect_valid",
-                    """
-                    value_type IN ('FLAT', 'PERCENT') AND value > 0 AND value <> 'NaN'::numeric
-                    AND ((effect_code IN ('RESTORE_HP', 'RESTORE_MANA') AND duration_turns = 0)
-                         OR (effect_code IN ('REGEN_HP', 'BUFF_ATTACK', 'BUFF_DEFENSE') AND duration_turns > 0))
-                    """
-                )
+        builder.ToTable("item_effect", table =>
+            table.HasCheckConstraint(
+                "ck_item_effect_valid",
+                """
+                value_type IN ('FLAT', 'PERCENT') AND value > 0 AND value <> 'NaN'::numeric
+                AND ((effect_code IN ('RESTORE_HP', 'RESTORE_MANA') AND duration_turns = 0)
+                     OR (effect_code IN ('REGEN_HP', 'BUFF_ATTACK', 'BUFF_DEFENSE') AND duration_turns > 0))
+                """
+            )
         );
         builder.Property(effect => effect.Id).HasColumnName("id");
         builder.Property(effect => effect.ItemId).HasColumnName("item_id");

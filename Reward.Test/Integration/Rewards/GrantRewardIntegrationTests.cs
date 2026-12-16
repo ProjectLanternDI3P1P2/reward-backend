@@ -152,9 +152,7 @@ public sealed class GrantRewardIntegrationTests(RewardGrantFixture fixture)
         }
 
         // Assert
-        (await GetInventoryStateAsync(catalogue.HeroId))
-            .Should()
-            .BeEmpty();
+        (await GetInventoryStateAsync(catalogue.HeroId)).Should().BeEmpty();
         RewardEntity reward = await GetSingleRewardAsync();
         RewardItem rewardItem = reward.Items.Single();
         rewardItem.ItemId.Should().Be(catalogue.PotionId);

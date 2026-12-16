@@ -8,9 +8,8 @@ public sealed class RunEquipmentStateConfiguration : IEntityTypeConfiguration<Ru
 {
     public void Configure(EntityTypeBuilder<RunEquipmentState> builder)
     {
-        builder.ToTable(
-            "run_equipment_state",
-            table => table.HasCheckConstraint("ck_run_equipment_quantity_one", "quantity = 1")
+        builder.ToTable("run_equipment_state", table =>
+            table.HasCheckConstraint("ck_run_equipment_quantity_one", "quantity = 1")
         );
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.RunInventorySessionId).HasColumnName("run_inventory_session_id");

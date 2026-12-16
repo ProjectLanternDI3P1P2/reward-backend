@@ -35,9 +35,7 @@ public sealed class GrantBossLootGrpcIntegrationTests(EnemyLootGrpcFixture fixtu
             );
 
         // Assert the equipment is in the hero inventory and the boss reward is persisted once.
-        (await GetInventoryItemIdsAsync(seeded.Hero.HeroId))
-            .Should()
-            .Contain(seeded.BladeId);
+        (await GetInventoryItemIdsAsync(seeded.Hero.HeroId)).Should().Contain(seeded.BladeId);
         RewardEntity reward = (await GetRewardsAsync()).Should().ContainSingle().Subject;
         reward.Distribution.Should().Be(RewardDistribution.SharedPerParticipant);
         reward.CauseId.Should().Be(enemyId);

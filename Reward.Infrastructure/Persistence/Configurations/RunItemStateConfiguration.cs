@@ -8,9 +8,8 @@ public sealed class RunItemStateConfiguration : IEntityTypeConfiguration<RunItem
 {
     public void Configure(EntityTypeBuilder<RunItemState> builder)
     {
-        builder.ToTable(
-            "run_item_state",
-            table => table.HasCheckConstraint("ck_run_item_state_quantity", "quantity >= 0")
+        builder.ToTable("run_item_state", table =>
+            table.HasCheckConstraint("ck_run_item_state_quantity", "quantity >= 0")
         );
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.RunInventorySessionId).HasColumnName("run_inventory_session_id");

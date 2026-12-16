@@ -16,10 +16,9 @@ public static class GrpcServiceRegistration
         IConfiguration configuration
     )
     {
-        var options =
-            configuration
-                .GetSection(PlaceholderGrpcClientOptions.SectionName)
-                .Get<PlaceholderGrpcClientOptions>()
+        var options = configuration
+            .GetSection(PlaceholderGrpcClientOptions.SectionName)
+            .Get<PlaceholderGrpcClientOptions>()
             ?? new PlaceholderGrpcClientOptions();
 
         if (!Uri.TryCreate(options.Address, UriKind.Absolute, out _))
@@ -44,10 +43,9 @@ public static class GrpcServiceRegistration
         IConfiguration configuration
     )
     {
-        PlayerGrpcClientOptions options =
-            configuration
-                .GetSection(PlayerGrpcClientOptions.SectionName)
-                .Get<PlayerGrpcClientOptions>()
+        PlayerGrpcClientOptions options = configuration
+            .GetSection(PlayerGrpcClientOptions.SectionName)
+            .Get<PlayerGrpcClientOptions>()
             ?? new PlayerGrpcClientOptions();
 
         if (options.UseDevelopmentMock)

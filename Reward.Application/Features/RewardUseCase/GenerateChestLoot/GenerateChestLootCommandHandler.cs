@@ -52,15 +52,17 @@ public sealed class GenerateChestLootCommandHandler(
         }
 
         // Require an exact non-legacy CHEST table for the normalized context.
-        LootTable table =
-            await repository.GetLootTableAsync(request.Floor, request.Difficulty, cancellationToken)
+        LootTable table = await repository.GetLootTableAsync(
+            request.Floor,
+            request.Difficulty,
+            cancellationToken
+        )
             ?? throw new LootTableNotFoundException(
                 $"CHEST loot table for floor {request.Floor} and difficulty '{request.Difficulty}' was not found."
             );
 
         // Resolve the stable reward source before constructing the persisted aggregate.
-        RewardSource source =
-            await repository.GetRewardSourceAsync(ChestSource, cancellationToken)
+        RewardSource source = await repository.GetRewardSourceAsync(ChestSource, cancellationToken)
             ?? throw new InvalidLootTableException("CHEST reward source is not configured.");
 
         // Perform both weighted stages only after the advisory lock and exact lookup succeed.

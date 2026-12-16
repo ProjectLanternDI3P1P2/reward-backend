@@ -49,21 +49,24 @@ public sealed class AwardUniqueGroupRewardCommandHandler(
             random
         );
 
-        Inventory inventory =
-            await inventoryRepository.GetByHeroIdForUpdateAsync(recipient.HeroId, cancellationToken)
+        Inventory inventory = await inventoryRepository.GetByHeroIdForUpdateAsync(
+            recipient.HeroId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{recipient.HeroId}' was not found."
             );
 
         string sourceName = request.SourceType.ToCode();
-        RewardSource source =
-            await rewardRepository.GetSourceByNameAsync(sourceName, cancellationToken)
+        RewardSource source = await rewardRepository.GetSourceByNameAsync(
+            sourceName,
+            cancellationToken
+        )
             ?? throw new InvalidOperationException(
                 $"The reward source '{sourceName}' is not configured."
             );
 
-        Item item =
-            await inventoryRepository.GetItemByIdAsync(request.ItemId, cancellationToken)
+        Item item = await inventoryRepository.GetItemByIdAsync(request.ItemId, cancellationToken)
             ?? throw new KeyNotFoundException($"Item '{request.ItemId}' was not found.");
 
         DateTimeOffset now = clock.UtcNow;
