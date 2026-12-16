@@ -8,14 +8,11 @@ public sealed class CombatXpRollConfiguration : IEntityTypeConfiguration<CombatX
 {
     public void Configure(EntityTypeBuilder<CombatXpRoll> builder)
     {
-        builder.ToTable(
-            "combat_xp_roll",
-            table =>
-            {
-                table.HasCheckConstraint("ck_combat_xp_roll_amount", "amount > 0");
-                table.HasCheckConstraint("ck_combat_xp_roll_version", "formula_version > 0");
-            }
-        );
+        builder.ToTable("combat_xp_roll", table =>
+        {
+            table.HasCheckConstraint("ck_combat_xp_roll_amount", "amount > 0");
+            table.HasCheckConstraint("ck_combat_xp_roll_version", "formula_version > 0");
+        });
         builder.HasKey(x => x.CombatId);
         builder.Property(x => x.CombatId).HasColumnName("combat_id").ValueGeneratedNever();
         builder.Property(x => x.RunId).HasColumnName("run_id");

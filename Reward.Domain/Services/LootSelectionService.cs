@@ -69,9 +69,8 @@ public sealed class LootSelectionService(IRandomNumberGenerator random)
     {
         // Materialize once because each weighted choice needs a total and a traversal.
         List<T> candidates = values.ToList();
-        long total = candidates.Aggregate<T, long>(
-            0,
-            (sum, value) => checked(sum + weightSelector(value))
+        long total = candidates.Aggregate<T, long>(0, (sum, value) =>
+            checked(sum + weightSelector(value))
         );
         long selected = random.NextInt64(total);
 

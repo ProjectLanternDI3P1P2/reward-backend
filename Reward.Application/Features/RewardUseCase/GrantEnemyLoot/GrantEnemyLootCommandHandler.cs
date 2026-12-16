@@ -106,8 +106,10 @@ public sealed class GrantEnemyLootCommandHandler(
     )
     {
         string sourceName = request.EnemyType.ToCode();
-        LootTable table =
-            await lootTableRepository.GetByIdAsync(request.LootTableId, cancellationToken)
+        LootTable table = await lootTableRepository.GetByIdAsync(
+            request.LootTableId,
+            cancellationToken
+        )
             ?? throw new LootTableNotFoundException(
                 $"Loot table '{request.LootTableId}' was not found."
             );
@@ -121,8 +123,10 @@ public sealed class GrantEnemyLootCommandHandler(
             );
         }
 
-        RewardSource source =
-            await rewardRepository.GetSourceByNameAsync(sourceName, cancellationToken)
+        RewardSource source = await rewardRepository.GetSourceByNameAsync(
+            sourceName,
+            cancellationToken
+        )
             ?? throw new InvalidOperationException(
                 $"The reward source '{sourceName}' is not configured."
             );
@@ -143,9 +147,10 @@ public sealed class GrantEnemyLootCommandHandler(
         Guid heroId = recipient.HeroId;
         string rewardKey = RewardEntity.CreateKey(request.EnemyType, request.EnemyId, heroId);
 
-        Inventory inventory =
-            await inventoryRepository.GetByHeroIdForUpdateAsync(heroId, cancellationToken)
-            ?? throw new KeyNotFoundException($"Inventory for hero '{heroId}' was not found.");
+        Inventory inventory = await inventoryRepository.GetByHeroIdForUpdateAsync(
+            heroId,
+            cancellationToken
+        ) ?? throw new KeyNotFoundException($"Inventory for hero '{heroId}' was not found.");
 
         // A concurrent delivery of the same operation may have been granted while this one
         // was waiting for the inventory lock.

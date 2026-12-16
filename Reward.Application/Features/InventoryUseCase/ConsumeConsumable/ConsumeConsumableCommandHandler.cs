@@ -29,8 +29,10 @@ public sealed class ConsumeConsumableCommandHandler(IInventoryRepository reposit
             );
         }
 
-        Inventory inventory =
-            await repository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
+        Inventory inventory = await repository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{request.HeroId}' was not found."
             );
@@ -48,10 +50,9 @@ public sealed class ConsumeConsumableCommandHandler(IInventoryRepository reposit
             );
         }
 
-        ItemInstance itemInstance =
-            inventory.ItemInstances.SingleOrDefault(instance =>
-                instance.Id == request.ItemInstanceId
-            )
+        ItemInstance itemInstance = inventory.ItemInstances.SingleOrDefault(instance =>
+            instance.Id == request.ItemInstanceId
+        )
             ?? throw new KeyNotFoundException(
                 $"Item instance '{request.ItemInstanceId}' was not found."
             );

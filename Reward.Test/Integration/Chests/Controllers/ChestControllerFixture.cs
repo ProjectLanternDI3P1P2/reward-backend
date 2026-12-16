@@ -14,8 +14,7 @@ public sealed class ChestControllerFixture : IAsyncLifetime
     {
         get
         {
-            HttpClient client =
-                factory?.CreateClient()
+            HttpClient client = factory?.CreateClient()
                 ?? throw new InvalidOperationException("Fixture not initialized.");
             client.DefaultRequestHeaders.Add("X-User-Id", IntegrationHeroProfileClient.OwnerUserId);
             return client;

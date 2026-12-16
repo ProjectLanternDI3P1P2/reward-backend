@@ -8,13 +8,11 @@ public sealed class InventoryConfiguration : IEntityTypeConfiguration<Inventory>
 {
     public void Configure(EntityTypeBuilder<Inventory> builder)
     {
-        builder.ToTable(
-            "inventory",
-            table =>
-                table.HasCheckConstraint(
-                    "ck_inventory_capacities",
-                    "item_capacity > 0 AND potion_capacity > 0"
-                )
+        builder.ToTable("inventory", table =>
+            table.HasCheckConstraint(
+                "ck_inventory_capacities",
+                "item_capacity > 0 AND potion_capacity > 0"
+            )
         );
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.HeroId).HasColumnName("hero_id");

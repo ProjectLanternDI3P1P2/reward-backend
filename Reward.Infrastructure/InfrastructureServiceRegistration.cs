@@ -24,8 +24,9 @@ public static class InfrastructureServiceRegistration
         IConfiguration configuration
     )
     {
-        DatabaseOptions databaseOptions =
-            configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>()
+        DatabaseOptions databaseOptions = configuration
+            .GetSection(DatabaseOptions.SectionName)
+            .Get<DatabaseOptions>()
             ?? new DatabaseOptions();
 
         // Register process-wide stateless services before scoped persistence adapters.
@@ -72,8 +73,7 @@ public static class InfrastructureServiceRegistration
 
     private static string GetConnectionString(DatabaseOptions databaseOptions)
     {
-        string connectionString =
-            databaseOptions.DefaultConnection
+        string connectionString = databaseOptions.DefaultConnection
             ?? throw new InvalidOperationException(
                 "ConnectionStrings:DefaultConnection is missing in the configuration."
             );

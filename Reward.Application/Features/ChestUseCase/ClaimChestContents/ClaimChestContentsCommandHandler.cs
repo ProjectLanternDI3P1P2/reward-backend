@@ -28,12 +28,11 @@ public sealed class ClaimChestContentsCommandHandler(
             cancellationToken
         );
 
-        ChestLootGeneration generation =
-            await chestLootRepository.GetGenerationAsync(
-                request.DungeonRunId,
-                request.ChestId,
-                cancellationToken
-            )
+        ChestLootGeneration generation = await chestLootRepository.GetGenerationAsync(
+            request.DungeonRunId,
+            request.ChestId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Chest '{request.ChestId}' of run '{request.DungeonRunId}' was not found."
             );
@@ -64,18 +63,20 @@ public sealed class ClaimChestContentsCommandHandler(
         // Nothing else creates a hero's bag: the first chest the hero claims does, with the
         // game's full capacities. Without it a new hero could never keep any loot.
         DateTimeOffset now = clock.UtcNow;
-        Inventory inventory =
-            await inventoryRepository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
-            ?? CreateInventory(request.HeroId, now);
+        Inventory inventory = await inventoryRepository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        ) ?? CreateInventory(request.HeroId, now);
 
         // Every reward must fit: the inventory throws on the first one that does not, and
         // the command transaction then rolls back so the chest keeps all its rewards.
         var itemInstances = new List<ItemInstance>();
         foreach (RewardItem rewardItem in reward.Items.OrderBy(rewardItem => rewardItem.ItemId))
         {
-            Item item =
-                await inventoryRepository.GetItemByIdAsync(rewardItem.ItemId, cancellationToken)
-                ?? throw new KeyNotFoundException($"Item '{rewardItem.ItemId}' was not found.");
+            Item item = await inventoryRepository.GetItemByIdAsync(
+                rewardItem.ItemId,
+                cancellationToken
+            ) ?? throw new KeyNotFoundException($"Item '{rewardItem.ItemId}' was not found.");
 
             List<ItemInstance> rewardInstances = CreateItemInstances(
                 reward,

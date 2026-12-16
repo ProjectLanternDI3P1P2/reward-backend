@@ -22,9 +22,10 @@ public sealed class InventoryGrpcService(ISender sender)
             );
         }
 
-        HeroInventory inventory =
-            await sender.Send(new GetHeroInventoryQuery(heroId), context.CancellationToken)
-            ?? throw new RpcException(new Status(StatusCode.NotFound, "Hero inventory not found."));
+        HeroInventory inventory = await sender.Send(
+            new GetHeroInventoryQuery(heroId),
+            context.CancellationToken
+        ) ?? throw new RpcException(new Status(StatusCode.NotFound, "Hero inventory not found."));
 
         var reply = new HeroInventoryReply { HeroId = inventory.HeroId.ToString() };
         reply.Items.AddRange(inventory.Items.Select(MapItem));
@@ -44,9 +45,10 @@ public sealed class InventoryGrpcService(ISender sender)
             );
         }
 
-        ActiveEquipment equipment =
-            await sender.Send(new GetActiveEquipmentQuery(heroId), context.CancellationToken)
-            ?? throw new RpcException(new Status(StatusCode.NotFound, "Hero inventory not found."));
+        ActiveEquipment equipment = await sender.Send(
+            new GetActiveEquipmentQuery(heroId),
+            context.CancellationToken
+        ) ?? throw new RpcException(new Status(StatusCode.NotFound, "Hero inventory not found."));
 
         var reply = new ActiveEquipmentReply { HeroId = equipment.HeroId.ToString() };
         reply.Slots.AddRange(

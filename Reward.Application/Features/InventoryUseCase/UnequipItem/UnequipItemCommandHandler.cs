@@ -12,16 +12,17 @@ public sealed class UnequipItemCommandHandler(IInventoryRepository repository, I
 {
     public async Task Handle(UnequipItemCommand request, CancellationToken cancellationToken)
     {
-        Inventory inventory =
-            await repository.GetByHeroIdForUpdateAsync(request.HeroId, cancellationToken)
+        Inventory inventory = await repository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{request.HeroId}' was not found."
             );
 
-        ItemInstance itemInstance =
-            inventory.ItemInstances.SingleOrDefault(instance =>
-                instance.Id == request.ItemInstanceId
-            )
+        ItemInstance itemInstance = inventory.ItemInstances.SingleOrDefault(instance =>
+            instance.Id == request.ItemInstanceId
+        )
             ?? throw new KeyNotFoundException(
                 $"Item instance '{request.ItemInstanceId}' was not found."
             );
@@ -45,11 +46,10 @@ public sealed class UnequipItemCommandHandler(IInventoryRepository repository, I
         HashSet<Guid> freedSlotIds = freedEquipment
             .Select(equipment => equipment.SlotId)
             .ToHashSet();
-        IReadOnlyList<EquipmentSlot> slots =
-            await repository.GetEquipmentSlotsByNamesAsync(
-                ItemCategoryEquipmentExtensions.AllSlotCodes,
-                cancellationToken
-            ) ?? [];
+        IReadOnlyList<EquipmentSlot> slots = await repository.GetEquipmentSlotsByNamesAsync(
+            ItemCategoryEquipmentExtensions.AllSlotCodes,
+            cancellationToken
+        ) ?? [];
 
         // Committed with the unequip itself (transactional outbox). A no-op unequip
         // returned earlier and publishes nothing.

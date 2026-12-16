@@ -108,11 +108,10 @@ public sealed class EquipItemIntegrationTests(InventoryControllerFixture fixture
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
         RewardDbContext dbContext = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
 
-        InventoryEntity inventory =
-            await dbContext.Inventories.SingleOrDefaultAsync(
-                inventory => inventory.HeroId == WarriorHeroId,
-                TestContext.Current.CancellationToken
-            )
+        InventoryEntity inventory = await dbContext.Inventories.SingleOrDefaultAsync(
+            inventory => inventory.HeroId == WarriorHeroId,
+            TestContext.Current.CancellationToken
+        )
             ?? new InventoryEntity
             {
                 Id = Guid.NewGuid(),
@@ -122,11 +121,10 @@ public sealed class EquipItemIntegrationTests(InventoryControllerFixture fixture
                 CreatedAt = now,
                 UpdatedAt = now,
             };
-        Category category =
-            await dbContext.Categories.SingleOrDefaultAsync(
-                category => category.Label == categoryName,
-                TestContext.Current.CancellationToken
-            )
+        Category category = await dbContext.Categories.SingleOrDefaultAsync(
+            category => category.Label == categoryName,
+            TestContext.Current.CancellationToken
+        )
             ?? new Category
             {
                 Id = Guid.NewGuid(),
@@ -134,11 +132,10 @@ public sealed class EquipItemIntegrationTests(InventoryControllerFixture fixture
                 CreatedAt = now,
                 UpdatedAt = now,
             };
-        Rarity rarity =
-            await dbContext.Rarities.SingleOrDefaultAsync(
-                rarity => rarity.Label == "Common",
-                TestContext.Current.CancellationToken
-            )
+        Rarity rarity = await dbContext.Rarities.SingleOrDefaultAsync(
+            rarity => rarity.Label == "Common",
+            TestContext.Current.CancellationToken
+        )
             ?? new Rarity
             {
                 Id = Guid.NewGuid(),
@@ -169,11 +166,10 @@ public sealed class EquipItemIntegrationTests(InventoryControllerFixture fixture
             CreatedAt = now,
             UpdatedAt = now,
         };
-        EquipmentSlot slot =
-            await dbContext.EquipmentSlots.SingleOrDefaultAsync(
-                slot => slot.Name == slotName,
-                TestContext.Current.CancellationToken
-            )
+        EquipmentSlot slot = await dbContext.EquipmentSlots.SingleOrDefaultAsync(
+            slot => slot.Name == slotName,
+            TestContext.Current.CancellationToken
+        )
             ?? new EquipmentSlot
             {
                 Id = Guid.NewGuid(),

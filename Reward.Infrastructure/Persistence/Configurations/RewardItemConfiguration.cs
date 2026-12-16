@@ -10,9 +10,8 @@ public sealed class RewardItemConfiguration : IEntityTypeConfiguration<RewardIte
     public void Configure(EntityTypeBuilder<RewardItem> builder)
     {
         // Keep every aggregated reward quantity strictly positive.
-        builder.ToTable(
-            "reward_item",
-            table => table.HasCheckConstraint("ck_reward_item_quantity", "quantity > 0")
+        builder.ToTable("reward_item", table =>
+            table.HasCheckConstraint("ck_reward_item_quantity", "quantity > 0")
         );
         // Persist display snapshots beside stable item identity and quantity.
         builder.Property(x => x.Id).HasColumnName("id");

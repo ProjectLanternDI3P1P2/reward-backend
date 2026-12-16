@@ -9,10 +9,8 @@ public sealed class RewardConfiguration : IEntityTypeConfiguration<RewardEntity>
 {
     public void Configure(EntityTypeBuilder<RewardEntity> builder)
     {
-        builder.ToTable(
-            "reward",
-            table =>
-                table.HasCheckConstraint("ck_reward_key_nonblank", "length(btrim(reward_key)) > 0")
+        builder.ToTable("reward", table =>
+            table.HasCheckConstraint("ck_reward_key_nonblank", "length(btrim(reward_key)) > 0")
         );
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.HeroId).HasColumnName("hero_id");
