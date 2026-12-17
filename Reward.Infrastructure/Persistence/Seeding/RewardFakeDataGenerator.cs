@@ -67,8 +67,9 @@ public static class RewardFakeDataGenerator
         IReadOnlyList<Rarity> rarities,
         DateTimeOffset now,
         int count = 40
-    ) =>
-        new Faker<Item>("en")
+    )
+    {
+        List<Item> items = new Faker<Item>("en")
             .UseSeed(379)
             .RuleFor(item => item.Id, _ => Guid.NewGuid())
             .RuleFor(
@@ -84,6 +85,8 @@ public static class RewardFakeDataGenerator
                 faker =>
                     $"{faker.Commerce.Color()} {faker.Commerce.ProductMaterial()} {faker.Commerce.ProductName()}"
             )
+            // Kept only so the seeded random sequence, and so every generated name, stays the
+            // same; the description is replaced below.
             .RuleFor(item => item.Description, faker => faker.Commerce.ProductDescription())
             .RuleFor(item => item.LevelRequired, faker => faker.Random.Int(1, 20))
             .RuleFor(
@@ -106,6 +109,54 @@ public static class RewardFakeDataGenerator
             .RuleFor(item => item.CreatedAt, _ => now)
             .RuleFor(item => item.UpdatedAt, _ => now)
             .Generate(count);
+        foreach (Item item in items)
+        {
+            item.Description = DescribeItem(
+                categories.Single(category => category.Id == item.CategoryId).Label,
+                rarities.Single(rarity => rarity.Id == item.RarityId).Label
+            );
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// The stock texts Bogus wrote as descriptions of the generated items before they had a
+    /// useful one. Nobody writes these by hand, so only generated rows carry them.
+    /// </summary>
+    public static IReadOnlyList<string> StockDescriptions { get; } =
+        ((Bogus.Bson.BArray)Database.Get("commerce", "product_description", "en", "en"))
+            .Cast<Bogus.Bson.BValue>()
+            .Select(value => value.StringValue)
+            .ToList();
+
+    /// <summary>
+    /// What a generated item is for, from its rarity and the slot rules of its category
+    /// (<see cref="ItemCategoryEquipmentExtensions"/>). Stats and level are on the sheet already.
+    /// Empty for an unknown category.
+    /// </summary>
+    public static string DescribeItem(string categoryLabel, string rarityLabel) =>
+        categoryLabel.TryToItemCategory() switch
+        {
+            ItemCategory.Weapon =>
+                $"{rarityLabel} weapon. Held in the right hand, it leaves the left free for a shield.",
+            ItemCategory.Sword =>
+                $"{rarityLabel} sword. Held in the right hand, it leaves the left free for a shield.",
+            ItemCategory.TwoHandedSword =>
+                $"{rarityLabel} two-handed sword. It takes both hands, so no shield beside it.",
+            ItemCategory.Shield =>
+                $"{rarityLabel} shield. Held in the left hand, beside a one-handed weapon.",
+            ItemCategory.Armor => $"{rarityLabel} armor. Worn on the body.",
+            ItemCategory.Ring =>
+                $"{rarityLabel} ring. It takes one of your two jewelry slots, so two can be worn at once.",
+            ItemCategory.Amulet =>
+                $"{rarityLabel} amulet. It takes one of your two jewelry slots, beside a ring or another amulet.",
+            ItemCategory.Potion =>
+                $"{rarityLabel} potion. It goes in your potion bag, apart from your gear.",
+            ItemCategory.Vial =>
+                $"{rarityLabel} vial. Unlike a potion, it takes a slot in your main bag.",
+            _ => string.Empty,
+        };
 
     public static IReadOnlyList<Inventory> CreateTestInventories(DateTimeOffset now) =>
         [

@@ -15,6 +15,8 @@ public static class ConsumableLootSeed
     private static readonly Guid FallbackBossSwordId = Guid.Parse(
         "cb000000-0000-4000-8000-000000000033"
     );
+    private const string FallbackBossSwordDescription =
+        "A heavy blade a boss guards with its life. It hits hard.";
 
     internal static async Task SeedAsync(
         RewardDbContext context,
@@ -62,6 +64,11 @@ public static class ConsumableLootSeed
         }
 
         await context.SaveChangesAsync(cancellationToken);
+        await DataSeeder.FillEmptyDescriptionsAsync(
+            context,
+            new Dictionary<Guid, string> { [FallbackBossSwordId] = FallbackBossSwordDescription },
+            cancellationToken
+        );
     }
 
     private static void AddEntry(RewardDbContext context, LootTable table, Item item, int weight)
@@ -149,6 +156,7 @@ public static class ConsumableLootSeed
                 cancellationToken
             ),
             Name = "Boss training sword",
+            Description = FallbackBossSwordDescription,
             LevelRequired = 1,
             BaseDamage = 20,
             CreatedAt = now,

@@ -147,6 +147,162 @@ public sealed class DataSeederTests
         }
     }
 
+    [Fact]
+    public async Task SeedAsync_ExistingDatabase_FillsEmptyDescriptionsAndSetsLootLevelsByRarity()
+    {
+        // Arrange a database seeded before items had a description or a level by rarity.
+        await using RewardDbContext context = CreateInMemoryDbContext();
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await DataSeeder.SeedAsync(context, token);
+        Guid[] seededIds =
+        [
+            ConsumableCatalogueSeed.HealthPotionId,
+            ConsumableCatalogueSeed.ManaPotionId,
+            ConsumableCatalogueSeed.RegenerationPotionId,
+            ConsumableCatalogueSeed.StrengthVialId,
+            ConsumableCatalogueSeed.ProtectionVialId,
+            CombatInventorySeed.WeaponItemId,
+            CombatInventorySeed.PotionItemId,
+        ];
+        List<Item> seeded = await context
+            .Items.Where(item => seededIds.Contains(item.Id))
+            .ToListAsync(token);
+        seeded.Should().HaveCount(seededIds.Length);
+        seeded.ForEach(item => item.Description = "");
+        Item written = seeded.Single(item => item.Id == CombatInventorySeed.WeaponItemId);
+        written.Description = "Written by a designer.";
+        List<Guid> lootIds = await context
+            .LootTableEntries.Select(entry => entry.ItemId)
+            .Distinct()
+            .ToListAsync(token);
+        List<Item> loot = await context
+            .Items.Include(item => item.Category)
+            .Include(item => item.Rarity)
+            .Where(item => lootIds.Contains(item.Id))
+            .ToListAsync(token);
+        loot.ForEach(item => item.LevelRequired = 17);
+        Item outsideLoot = await context
+            .Items.Where(item => !lootIds.Contains(item.Id) && !seededIds.Contains(item.Id))
+            .OrderBy(item => item.Name)
+            .FirstAsync(token);
+        outsideLoot.LevelRequired = 17;
+        await context.SaveChangesAsync(token);
+
+        // Act
+        await DataSeeder.SeedAsync(context, token);
+
+        // Assert
+        Dictionary<Guid, string> descriptions = await context
+            .Items.Where(item => seededIds.Contains(item.Id))
+            .ToDictionaryAsync(item => item.Id, item => item.Description, token);
+        descriptions[ConsumableCatalogueSeed.HealthPotionId]
+            .Should()
+            .Be("A bitter red draught. Restores a quarter of your health.");
+        descriptions.Values.Should().OnlyContain(description => description.Length > 0);
+        descriptions[CombatInventorySeed.WeaponItemId].Should().Be("Written by a designer.");
+
+        Dictionary<string, int> levelsByRarity = new()
+        {
+            ["Common"] = 1,
+            ["Uncommon"] = 2,
+            ["Rare"] = 4,
+            ["Epic"] = 6,
+            ["Legendary"] = 8,
+        };
+        loot.Should()
+            .Contain(item => item.Category.Label != "POTION" && item.Category.Label != "VIAL");
+        outsideLoot.LevelRequired.Should().Be(17, "it is in no loot table");
+        foreach (Item item in loot)
+        {
+            int expected = item.Category.Label is "POTION" or "VIAL"
+                ? 1
+                : levelsByRarity[item.Rarity.Label];
+            item.LevelRequired.Should().Be(expected, item.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData(
+        "WEAPON",
+        "Rare weapon. Held in the right hand, it leaves the left free for a shield."
+    )]
+    [InlineData(
+        "SWORD",
+        "Rare sword. Held in the right hand, it leaves the left free for a shield."
+    )]
+    [InlineData(
+        "TWO_HANDED_SWORD",
+        "Rare two-handed sword. It takes both hands, so no shield beside it."
+    )]
+    [InlineData("SHIELD", "Rare shield. Held in the left hand, beside a one-handed weapon.")]
+    [InlineData("ARMOR", "Rare armor. Worn on the body.")]
+    [InlineData(
+        "RING",
+        "Rare ring. It takes one of your two jewelry slots, so two can be worn at once."
+    )]
+    [InlineData(
+        "AMULET",
+        "Rare amulet. It takes one of your two jewelry slots, beside a ring or another amulet."
+    )]
+    [InlineData("POTION", "Rare potion. It goes in your potion bag, apart from your gear.")]
+    [InlineData("VIAL", "Rare vial. Unlike a potion, it takes a slot in your main bag.")]
+    [InlineData("BOOTS", "")]
+    public void DescribeItem_Category_TellsWhatTheItemIsFor(string category, string expected)
+    {
+        // Act
+        string description = RewardFakeDataGenerator.DescribeItem(category, "Rare");
+
+        // Assert
+        description.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task SeedAsync_GeneratedItemsWithStockText_GetTheirDescriptionAndHandWrittenOnesAreKept()
+    {
+        // Arrange a database seeded when generated items still had a Bogus stock text.
+        await using RewardDbContext context = CreateInMemoryDbContext();
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await DataSeeder.SeedAsync(context, token);
+        List<Item> items = await context
+            .Items.Include(item => item.Category)
+            .Include(item => item.Rarity)
+            .ToListAsync(token);
+        Dictionary<Guid, string> handWritten = items
+            .Where(item =>
+                item.Id == ConsumableCatalogueSeed.HealthPotionId
+                || item.Id == ConsumableCatalogueSeed.ManaPotionId
+                || item.Id == ConsumableCatalogueSeed.RegenerationPotionId
+                || item.Id == ConsumableCatalogueSeed.StrengthVialId
+                || item.Id == ConsumableCatalogueSeed.ProtectionVialId
+                || item.Id == CombatInventorySeed.WeaponItemId
+                || item.Id == CombatInventorySeed.PotionItemId
+            )
+            .ToDictionary(item => item.Id, item => item.Description);
+        handWritten.Should().HaveCount(7);
+        List<Item> generated = items.Where(item => !handWritten.ContainsKey(item.Id)).ToList();
+        generated.Should().HaveCount(40);
+        generated.Should().OnlyContain(item => item.Description.Length > 0);
+        // The text Bogus wrote for these items before.
+        var faker = new Bogus.Faker("en") { Random = new Bogus.Randomizer(7) };
+        generated.ForEach(item => item.Description = faker.Commerce.ProductDescription());
+        await context.SaveChangesAsync(token);
+
+        // Act
+        await DataSeeder.SeedAsync(context, token);
+
+        // Assert
+        foreach (Item item in generated)
+        {
+            item.Description.Should()
+                .Be(RewardFakeDataGenerator.DescribeItem(item.Category.Label, item.Rarity.Label));
+        }
+
+        items
+            .Where(item => handWritten.ContainsKey(item.Id))
+            .Should()
+            .OnlyContain(item => item.Description == handWritten[item.Id]);
+    }
+
     private static RewardDbContext CreateInMemoryDbContext() =>
         new(
             new DbContextOptionsBuilder<RewardDbContext>()

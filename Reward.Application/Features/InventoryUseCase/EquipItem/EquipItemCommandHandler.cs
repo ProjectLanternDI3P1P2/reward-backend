@@ -51,7 +51,10 @@ public sealed class EquipItemCommandHandler(
                 : throw new UnauthorizedException(
                     "Equipping requires a player identity verified for this hero."
                 );
-        ValidateHeroEligibility(itemInstance.Item, hero);
+        if (itemInstance.Item.GetEquipBlockReason(hero.Level, hero.ClassTags) is { } reason)
+        {
+            throw new ItemNotEquippableException(reason);
+        }
 
         ItemCategory category = itemInstance.Item.Category.Label.ToItemCategory();
         IReadOnlyList<EquipmentSlotName> compatibleSlotNames = category.GetCompatibleSlotNames();
@@ -136,21 +139,5 @@ public sealed class EquipItemCommandHandler(
                 now
             )
         );
-    }
-
-    private static void ValidateHeroEligibility(Item item, HeroProfile hero)
-    {
-        if (hero.Level < item.LevelRequired)
-        {
-            throw new ItemNotEquippableException("The hero level is too low to equip this item.");
-        }
-
-        IReadOnlyList<string> requiredClasses = item
-            .ClassTags.Select(tag => tag.ClassTag.Label)
-            .ToList();
-        if (requiredClasses.Count > 0 && !requiredClasses.Any(hero.ClassTags.Contains))
-        {
-            throw new ItemNotEquippableException("The hero class cannot equip this item.");
-        }
     }
 }
