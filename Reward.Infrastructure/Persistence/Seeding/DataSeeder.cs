@@ -68,6 +68,9 @@ public static class DataSeeder
         );
         await ConsumableLootSeed.SeedAsync(context, consumables, cancellationToken);
 
+        // Also in databases seeded before: a consumable without effect must not drop.
+        await RemoveLootWithoutEffectAsync(context, cancellationToken);
+
         // After every loot table, also in databases seeded before loot required a level.
         await SeedLootLevelsAsync(context, cancellationToken);
     }
@@ -97,6 +100,41 @@ public static class DataSeeder
 
         await context.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Takes out of every loot table the consumables that have no effect: drinking them does
+    /// nothing. The items stay, they may sit in inventories. A rarity rule left without entries
+    /// is removed too, because the draw refuses a table with an empty rule.
+    /// </summary>
+    private static async Task RemoveLootWithoutEffectAsync(
+        RewardDbContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        string[] consumableCategories = ConsumableCategories();
+        context.LootTableEntries.RemoveRange(
+            await context
+                .LootTableEntries.Where(entry =>
+                    consumableCategories.Contains(entry.Item.Category.Label.ToUpper())
+                    && !entry.Item.Effects.Any()
+                )
+                .ToListAsync(cancellationToken)
+        );
+        await context.SaveChangesAsync(cancellationToken);
+
+        context.LootRarityRules.RemoveRange(
+            await context
+                .LootRarityRules.Where(rule => !rule.Entries.Any())
+                .ToListAsync(cancellationToken)
+        );
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static string[] ConsumableCategories() =>
+        Enum.GetValues<ItemCategory>()
+            .Where(category => category.IsConsumable())
+            .Select(category => category.ToCode())
+            .ToArray();
 
     /// <summary>
     /// Items a loot table can drop require a level by rarity, consumables level 1: their level is
@@ -321,7 +359,12 @@ public static class DataSeeder
     )
     {
         // Reuse the seeded catalogue so generated loot is immediately meaningful to developers.
+        // Generated consumables have no effect: drinking them would do nothing, so they never drop.
+        string[] consumableCategories = ConsumableCategories();
         List<Item> items = await CatalogueItems(context)
+            .Where(item =>
+                !consumableCategories.Contains(item.Category.Label.ToUpper()) || item.Effects.Any()
+            )
             .Include(item => item.Rarity)
             .OrderBy(item => item.Id)
             .ToListAsync(cancellationToken);

@@ -2,8 +2,10 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
+using Reward.Domain.Services;
 using Reward.Infrastructure.Persistence;
 using Reward.Infrastructure.Persistence.Seeding;
+using Reward.Infrastructure.Services;
 
 namespace Reward.Test.Persistence.Seeding;
 
@@ -301,6 +303,126 @@ public sealed class DataSeederTests
             .Where(item => handWritten.ContainsKey(item.Id))
             .Should()
             .OnlyContain(item => item.Description == handWritten[item.Id]);
+    }
+
+    [Fact]
+    public async Task SeedAsync_EmptyDatabase_PutsNoConsumableWithoutEffectInAnyLootTable()
+    {
+        // Arrange
+        await using RewardDbContext context = CreateInMemoryDbContext();
+        CancellationToken token = TestContext.Current.CancellationToken;
+
+        // Act
+        await DataSeeder.SeedAsync(context, token);
+
+        // Assert
+        List<LootTable> tables = await LoadLootTablesAsync(context, token);
+        tables.Should().HaveCount(10);
+        AssertOnlyUsefulLoot(tables);
+    }
+
+    [Fact]
+    public async Task SeedAsync_ExistingDatabase_RemovesLootWithoutEffectButKeepsTheItems()
+    {
+        // Arrange a database seeded when generated potions could drop, one of them alone in its
+        // rarity rule.
+        await using RewardDbContext context = CreateInMemoryDbContext();
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await DataSeeder.SeedAsync(context, token);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var mythic = new Rarity
+        {
+            Id = Guid.NewGuid(),
+            Label = "Mythic",
+            Color = "#FF0000",
+            Rank = 6,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        var uselessPotion = new Item
+        {
+            Id = Guid.NewGuid(),
+            Category = await context.Categories.SingleAsync(x => x.Label == "POTION", token),
+            Rarity = mythic,
+            Name = "Useless potion",
+            Stackable = true,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        LootTable chest = await context
+            .LootTables.Include(table => table.RarityRules)
+            .FirstAsync(table => table.SourceType == "CHEST", token);
+        var rule = new LootRarityRule
+        {
+            Id = Guid.NewGuid(),
+            LootTable = chest,
+            Rarity = mythic,
+            Weight = 1,
+        };
+        rule.Entries.Add(
+            new LootTableEntry
+            {
+                Id = Guid.NewGuid(),
+                LootRarityRule = rule,
+                Item = uselessPotion,
+                Weight = 1,
+                MinQuantity = 1,
+                MaxQuantity = 1,
+            }
+        );
+        context.LootRarityRules.Add(rule);
+        await context.SaveChangesAsync(token);
+
+        // Act
+        await DataSeeder.SeedAsync(context, token);
+
+        // Assert
+        (await context.Items.AnyAsync(item => item.Id == uselessPotion.Id, token))
+            .Should()
+            .BeTrue();
+        (await context.LootRarityRules.AnyAsync(x => x.Id == rule.Id, token)).Should().BeFalse();
+        AssertOnlyUsefulLoot(await LoadLootTablesAsync(context, token));
+    }
+
+    private static Task<List<LootTable>> LoadLootTablesAsync(
+        RewardDbContext context,
+        CancellationToken token
+    ) =>
+        context
+            .LootTables.Include(table => table.RarityRules)
+                .ThenInclude(rule => rule.Entries)
+                    .ThenInclude(entry => entry.Item)
+                        .ThenInclude(item => item.Category)
+            .Include(table => table.RarityRules)
+                .ThenInclude(rule => rule.Entries)
+                    .ThenInclude(entry => entry.Item)
+                        .ThenInclude(item => item.Effects)
+            .ToListAsync(token);
+
+    /// <summary>No useless consumable, the five real ones everywhere, and every table draws.</summary>
+    private static void AssertOnlyUsefulLoot(IReadOnlyList<LootTable> tables)
+    {
+        Guid[] realConsumables =
+        [
+            ConsumableCatalogueSeed.HealthPotionId,
+            ConsumableCatalogueSeed.ManaPotionId,
+            ConsumableCatalogueSeed.RegenerationPotionId,
+            ConsumableCatalogueSeed.StrengthVialId,
+            ConsumableCatalogueSeed.ProtectionVialId,
+        ];
+        var selection = new LootSelectionService(new SystemRandomNumberGenerator());
+        foreach (LootTable table in tables)
+        {
+            List<LootTableEntry> entries = table.RarityRules.SelectMany(x => x.Entries).ToList();
+            entries
+                .Should()
+                .NotContain(entry =>
+                    (entry.Item.Category.Label == "POTION" || entry.Item.Category.Label == "VIAL")
+                    && entry.Item.Effects.Count == 0
+                );
+            entries.Select(entry => entry.ItemId).Should().Contain(realConsumables);
+            selection.Select(table).Should().NotBeEmpty();
+        }
     }
 
     private static RewardDbContext CreateInMemoryDbContext() =>
