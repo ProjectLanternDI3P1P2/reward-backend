@@ -1,12 +1,13 @@
 using Grpc.Core;
 using MediatR;
+using Reward.Application.Features.InventoryUseCase.ConsumeConsumable;
 using Reward.Application.Features.InventoryUseCase.GetActiveEquipment;
 using Reward.Application.Features.InventoryUseCase.GetHeroInventory;
 using Reward.Contracts.V1;
 
 namespace Reward.Presentation.Grpc.Services;
 
-/// <summary>Exposes the versioned inventory read contract to other backend services.</summary>
+/// <summary>Exposes the versioned inventory contract to other backend services.</summary>
 public sealed class InventoryGrpcService(ISender sender)
     : RewardInventoryService.RewardInventoryServiceBase
 {
@@ -70,6 +71,39 @@ public sealed class InventoryGrpcService(ISender sender)
         );
         return reply;
     }
+
+    /// <summary>Consumes one unit for Dungeon, or returns the result of an earlier use with the same key.</summary>
+    public override async Task<UseRunConsumableReply> UseRunConsumable(
+        UseRunConsumableRequest request,
+        ServerCallContext context
+    )
+    {
+        ConsumeConsumableResult result = await sender.Send<ConsumeConsumableResult>(
+            new ConsumeConsumableCommand(
+                ParseGuid(request.HeroId, "hero_id"),
+                ParseGuid(request.ItemInstanceId, "item_instance_id"),
+                request.IdempotencyKey,
+                request.UsefulEffects.Select(ConsumableEffectMapper.ToDomain).ToList()
+            ),
+            context.CancellationToken
+        );
+
+        var reply = new UseRunConsumableReply
+        {
+            ItemInstanceId = result.ItemInstanceId.ToString(),
+            RemainingQuantity = result.RemainingQuantity,
+            AlreadyUsed = result.AlreadyConsumed,
+        };
+        reply.Effects.AddRange(result.Effects.Select(ConsumableEffectMapper.ToContract));
+        return reply;
+    }
+
+    private static Guid ParseGuid(string value, string field) =>
+        Guid.TryParse(value, out Guid guid)
+            ? guid
+            : throw new RpcException(
+                new Status(StatusCode.InvalidArgument, $"{field} must be a GUID.")
+            );
 
     private static Reward.Contracts.V1.InventoryItem MapItem(
         Reward.Application.Features.InventoryUseCase.GetHeroInventory.InventoryItem item

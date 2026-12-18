@@ -31,24 +31,66 @@ public sealed class RunInventorySession
                 InventoryId = inventory.Id,
                 RunId = runId,
                 CreatedAt = now,
+                ItemSnapshots = inventory
+                    .ItemInstances.Select(instance => new ItemSnapshot
+                    {
+                        Id = Guid.NewGuid(),
+                        ItemInstanceId = instance.Id,
+                        Quantity = instance.Quantity,
+                        CreatedAt = now,
+                    })
+                    .ToList(),
+                EquipmentSnapshots = inventory
+                    .ItemInstances.SelectMany(instance => instance.Equipment)
+                    .Where(equipment => equipment.HeroId == inventory.HeroId)
+                    .Select(equipment => new EquipmentSnapshot
+                    {
+                        Id = Guid.NewGuid(),
+                        ItemInstanceId = equipment.ItemInstanceId,
+                        SlotId = equipment.SlotId,
+                        Quantity = equipment.Quantity,
+                    })
+                    .ToList(),
             },
             Status = RunInventorySessionStatus.Active,
             Phase = RunInventorySessionPhase.Combat,
-            UpdatedAt = now,
         };
+        session.Refresh(inventory, now);
+        return session;
+    }
 
+    /// <summary>
+    /// Brings the run up to date with the bag. A run item keeps its id as long as its instance
+    /// is the same, because Combat refers to it. The first snapshot is history: it stays as is.
+    /// </summary>
+    public void Refresh(Inventory inventory, DateTimeOffset now)
+    {
+        HashSet<Guid> instanceIds = inventory.ItemInstances.Select(x => x.Id).ToHashSet();
+        foreach (
+            RunItemState gone in ItemStates.Where(item =>
+                item.Quantity > 0
+                && (item.ItemInstanceId is not Guid id || !instanceIds.Contains(id))
+            )
+        )
+        {
+            gone.Quantity = 0;
+            gone.State = ItemInstanceStatus.Consumed.ToCode();
+            gone.UpdatedAt = now;
+        }
+
+        EquipmentStates.Clear();
         foreach (ItemInstance instance in inventory.ItemInstances)
         {
-            RunItemState runItem = session.CopyItem(instance, now);
+            RunItemState item = CopyItem(instance, now);
             foreach (
                 Equipment equipment in instance.Equipment.Where(x => x.HeroId == inventory.HeroId)
             )
             {
-                session.CopyEquipment(equipment, runItem, now);
+                CopyEquipment(equipment, item, now);
             }
         }
 
-        return session;
+        UpdatedAt = now;
     }
 
     public void EnsureActive()
@@ -112,41 +154,27 @@ public sealed class RunInventorySession
 
     private RunItemState CopyItem(ItemInstance instance, DateTimeOffset now)
     {
-        InventorySnapshot.ItemSnapshots.Add(
-            new ItemSnapshot
+        RunItemState? item = ItemStates.SingleOrDefault(x => x.ItemInstanceId == instance.Id);
+        if (item is null)
+        {
+            item = new RunItemState
             {
                 Id = Guid.NewGuid(),
+                RunInventorySessionId = Id,
+                ItemId = instance.ItemId,
+                Item = instance.Item,
                 ItemInstanceId = instance.Id,
-                Quantity = instance.Quantity,
-                CreatedAt = now,
-            }
-        );
-        var item = new RunItemState
-        {
-            Id = Guid.NewGuid(),
-            RunInventorySessionId = Id,
-            ItemId = instance.ItemId,
-            Item = instance.Item,
-            ItemInstanceId = instance.Id,
-            Quantity = instance.Quantity,
-            State = instance.Status.ToCode(),
-            UpdatedAt = now,
-        };
-        ItemStates.Add(item);
+            };
+            ItemStates.Add(item);
+        }
+
+        item.Quantity = instance.Quantity;
+        item.State = instance.Status.ToCode();
+        item.UpdatedAt = now;
         return item;
     }
 
-    private void CopyEquipment(Equipment equipment, RunItemState item, DateTimeOffset now)
-    {
-        InventorySnapshot.EquipmentSnapshots.Add(
-            new EquipmentSnapshot
-            {
-                Id = Guid.NewGuid(),
-                ItemInstanceId = equipment.ItemInstanceId,
-                SlotId = equipment.SlotId,
-                Quantity = equipment.Quantity,
-            }
-        );
+    private void CopyEquipment(Equipment equipment, RunItemState item, DateTimeOffset now) =>
         EquipmentStates.Add(
             new RunEquipmentState
             {
@@ -159,5 +187,4 @@ public sealed class RunInventorySession
                 UpdatedAt = now,
             }
         );
-    }
 }

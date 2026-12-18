@@ -11,7 +11,9 @@ public sealed class RunItemStateConfiguration : IEntityTypeConfiguration<RunItem
         builder.ToTable("run_item_state", table =>
             table.HasCheckConstraint("ck_run_item_state_quantity", "quantity >= 0")
         );
-        builder.Property(x => x.Id).HasColumnName("id");
+        // The domain sets the id. Without this, EF takes a row added to a loaded session for an
+        // existing one and updates it instead of inserting it.
+        builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(x => x.RunInventorySessionId).HasColumnName("run_inventory_session_id");
         builder.Property(x => x.ItemId).HasColumnName("item_id");
         builder.Property(x => x.ItemInstanceId).HasColumnName("item_instance_id");

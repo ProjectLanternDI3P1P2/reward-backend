@@ -147,10 +147,18 @@ public sealed class InventoryOutboxEventsTests
     public async Task Consume_Committed_EnqueuesOneConsumedEventCausedByTheIdempotencyKey()
     {
         ItemInstance potion = CreateItem("POTION", quantity: 3);
+        potion.Item.Effects.Add(
+            new ItemEffect(ConsumableEffectCode.RestoreHp, CombatModifierType.Percent, 25, 0)
+        );
         GivenInventory(potion);
 
         await new ConsumeConsumableCommandHandler(_repository.Object, new FixedClock()).Handle(
-            new ConsumeConsumableCommand(_heroId, potion.Id, "use-42"),
+            new ConsumeConsumableCommand(
+                _heroId,
+                potion.Id,
+                "use-42",
+                [ConsumableEffectCode.RestoreHp]
+            ),
             TestContext.Current.CancellationToken
         );
 
@@ -166,6 +174,7 @@ public sealed class InventoryOutboxEventsTests
     [Fact]
     public async Task Consume_Replay_PublishesNothingSoTheUseIsNeverCountedTwice()
     {
+        Guid itemInstanceId = Guid.NewGuid();
         _repository
             .Setup(repository =>
                 repository.GetConsumableUseByIdempotencyKeyAsync(
@@ -174,14 +183,24 @@ public sealed class InventoryOutboxEventsTests
                 )
             )
             .ReturnsAsync(
-                new ConsumableUse { ItemInstanceId = Guid.NewGuid(), RemainingQuantity = 2 }
+                new ConsumableUse
+                {
+                    HeroId = _heroId,
+                    ItemInstanceId = itemInstanceId,
+                    RemainingQuantity = 2,
+                }
             );
 
         ConsumeConsumableResult result = await new ConsumeConsumableCommandHandler(
             _repository.Object,
             new FixedClock()
         ).Handle(
-            new ConsumeConsumableCommand(_heroId, Guid.NewGuid(), "use-42"),
+            new ConsumeConsumableCommand(
+                _heroId,
+                itemInstanceId,
+                "use-42",
+                [ConsumableEffectCode.RestoreHp]
+            ),
             TestContext.Current.CancellationToken
         );
 
