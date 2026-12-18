@@ -1,7 +1,7 @@
 # Inventory: scalability and load testing
 
 Scope: the Reward inventory routes used by the game client
-(`GET /api/rewards/v1/heroes/{heroId}/inventory` and the equip, unequip and consume commands).
+(`GET /api/rewards/v1/heroes/{heroId}/inventory` and the equip and unequip commands).
 
 ## 1. How the inventory scales
 

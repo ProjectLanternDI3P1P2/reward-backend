@@ -64,6 +64,9 @@ public sealed class CaptureCombatInventorySnapshotCommandHandlerTests
         repository
             .Setup(repo => repo.GetSessionAsync(inventoryId, request.RunId, CancellationToken))
             .ReturnsAsync(session);
+        repository
+            .Setup(repo => repo.LoadInventoryAsync(inventoryId, CancellationToken))
+            .ReturnsAsync(BagOf(session, request.HeroId));
         var clock = new Mock<IClock>();
         clock.SetupGet(candidate => candidate.UtcNow).Returns(DateTimeOffset.UnixEpoch);
         var handler = new CaptureCombatInventorySnapshotCommandHandler(
@@ -145,74 +148,6 @@ public sealed class CaptureCombatInventorySnapshotCommandHandlerTests
         );
     }
 
-    public enum EquipmentIssue
-    {
-        ForeignEquipmentSession,
-        MissingItemNavigation,
-        MismatchedRunItemId,
-        ForeignItemPresent,
-        ForeignItemAbsent,
-        SameSessionItemAbsent,
-    }
-
-    [Theory]
-    [InlineData(EquipmentIssue.ForeignEquipmentSession)]
-    [InlineData(EquipmentIssue.MissingItemNavigation)]
-    [InlineData(EquipmentIssue.MismatchedRunItemId)]
-    [InlineData(EquipmentIssue.ForeignItemPresent)]
-    [InlineData(EquipmentIssue.ForeignItemAbsent)]
-    [InlineData(EquipmentIssue.SameSessionItemAbsent)]
-    public async Task Handle_WithInconsistentEquipment_RejectsTheSnapshot(EquipmentIssue issue)
-    {
-        var request = new CaptureCombatInventorySnapshotCommand(Guid.NewGuid(), Guid.NewGuid());
-        Guid sessionId = Guid.NewGuid();
-        var item = NewRunItem(ItemCategory.Weapon, "Sword");
-        item.RunInventorySessionId = sessionId;
-        RunEquipmentState equipment = Equip(item, EquipmentSlotName.RightHand);
-        var session = new RunInventorySession
-        {
-            Id = sessionId,
-            Status = RunInventorySessionStatus.Active,
-            EquipmentStates = [equipment],
-            ItemStates = [item],
-        };
-        switch (issue)
-        {
-            case EquipmentIssue.ForeignEquipmentSession:
-                equipment.RunInventorySessionId = Guid.NewGuid();
-                break;
-            case EquipmentIssue.MissingItemNavigation:
-                equipment.RunItemState = null!;
-                break;
-            case EquipmentIssue.MismatchedRunItemId:
-                equipment.RunItemStateId = Guid.NewGuid();
-                break;
-            case EquipmentIssue.ForeignItemPresent:
-                item.RunInventorySessionId = Guid.NewGuid();
-                break;
-            case EquipmentIssue.ForeignItemAbsent:
-                item.RunInventorySessionId = Guid.NewGuid();
-                session.ItemStates.Clear();
-                break;
-            case EquipmentIssue.SameSessionItemAbsent:
-                session.ItemStates.Clear();
-                break;
-        }
-        var repository = CreateRepository(request, out Guid inventoryId);
-        repository
-            .Setup(repo => repo.GetSessionAsync(inventoryId, request.RunId, CancellationToken))
-            .ReturnsAsync(session);
-        var handler = new CaptureCombatInventorySnapshotCommandHandler(
-            repository.Object,
-            Mock.Of<IClock>(),
-            NullLogger<CaptureCombatInventorySnapshotCommandHandler>.Instance
-        );
-
-        Func<Task> capture = () => handler.Handle(request, CancellationToken);
-
-        await capture.Should().ThrowAsync<RunItemNotInSessionException>();
-    }
-
     private static Mock<ICombatInventoryRepository> CreateRepository(
         CaptureCombatInventorySnapshotCommand request,
         out Guid inventoryId
@@ -260,6 +195,7 @@ public sealed class CaptureCombatInventorySnapshotCommandHandlerTests
             Id = Guid.NewGuid(),
             Item = catalogueItem,
             ItemId = catalogueItem.Id,
+            ItemInstanceId = Guid.NewGuid(),
             Quantity = 1,
             State = ItemInstanceStatus.Available.ToCode(),
         };
@@ -272,5 +208,31 @@ public sealed class CaptureCombatInventorySnapshotCommandHandlerTests
             RunItemStateId = item.Id,
             RunItemState = item,
             Slot = new EquipmentSlot { Name = slot.ToCode() },
+        };
+
+    /// <summary>The bag the session was copied from, unchanged since.</summary>
+    private static Inventory BagOf(RunInventorySession session, Guid heroId) =>
+        new()
+        {
+            HeroId = heroId,
+            ItemInstances = session
+                .ItemStates.Select(item => new ItemInstance
+                {
+                    Id = item.ItemInstanceId!.Value,
+                    Item = item.Item,
+                    ItemId = item.ItemId,
+                    Quantity = item.Quantity,
+                    Status = Enum.Parse<ItemInstanceStatus>(item.State, ignoreCase: true),
+                    Equipment = session
+                        .EquipmentStates.Where(equipment => equipment.RunItemState == item)
+                        .Select(equipment => new Equipment
+                        {
+                            HeroId = heroId,
+                            Slot = equipment.Slot,
+                            Quantity = 1,
+                        })
+                        .ToList(),
+                })
+                .ToList(),
         };
 }

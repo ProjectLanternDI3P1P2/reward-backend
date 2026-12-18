@@ -27,8 +27,9 @@
   <ItemGroup>
     <Protobuf Include="Protos\reward_chest_loot_v1.proto" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_enemy_loot_v1.proto" GrpcServices="Both" />
-    <Protobuf Include="Protos\reward_combat_v1.proto" GrpcServices="Both" />
-    <Protobuf Include="Protos\reward_inventory_v1.proto" GrpcServices="Both" />
+    <!-- ProtoRoot: inventory imports combat by file name, which also works from the package's proto folder. -->
+    <Protobuf Include="Protos\reward_combat_v1.proto" ProtoRoot="Protos" GrpcServices="Both" />
+    <Protobuf Include="Protos\reward_inventory_v1.proto" ProtoRoot="Protos" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_placeholder_v1.proto" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_player_v1.proto" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_events_v1.proto" GrpcServices="None" />

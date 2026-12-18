@@ -13,7 +13,8 @@ service RewardCombatService {
 }
 
 message GetCombatInventorySnapshotRequest {
-  // Both UUIDs are required. The first call initializes the hero's inventory for this run.
+  // Both UUIDs are required. The first call initializes the hero's inventory for this run; each
+  // later call brings it up to date with the bag. Call it once, when a fight is created.
   string hero_id = 1;
   string run_id = 2;
 }
@@ -90,7 +91,7 @@ message ConsumableEffect {
 }
 
 message CombatConsumable {
-  // Pass this UUID to ConsumeCombatConsumable to decrement this run stack.
+  // Pass this UUID to ConsumeCombatConsumable to take one unit from this stack and the bag.
   string run_item_id = 1;
   string item_id = 2;
   string name = 3;

@@ -87,15 +87,7 @@ public sealed record CombatConsumableView(
             item.Item.Name,
             item.Item.Category.Label,
             item.Quantity,
-            item.Item.Effects.OrderBy(effect => effect.EffectCode)
-                .ThenBy(effect => effect.Id)
-                .Select(effect => new ConsumableEffectView(
-                    effect.EffectCode,
-                    effect.ValueType,
-                    effect.Value,
-                    effect.DurationTurns
-                ))
-                .ToList()
+            ConsumableEffectView.From(item.Item)
         );
 }
 
@@ -104,7 +96,20 @@ public sealed record ConsumableEffectView(
     CombatModifierType ValueType,
     decimal Value,
     int DurationTurns
-);
+)
+{
+    public static IReadOnlyList<ConsumableEffectView> From(Item item) =>
+        item
+            .Effects.OrderBy(effect => effect.EffectCode)
+            .ThenBy(effect => effect.Id)
+            .Select(effect => new ConsumableEffectView(
+                effect.EffectCode,
+                effect.ValueType,
+                effect.Value,
+                effect.DurationTurns
+            ))
+            .ToList();
+}
 
 public sealed record CombatEquipmentModifierView(
     Guid ItemId,

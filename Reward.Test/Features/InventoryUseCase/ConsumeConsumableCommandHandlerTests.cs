@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Moq;
+using Reward.Application.Features.InventoryUseCase.CaptureCombatInventorySnapshot;
 using Reward.Application.Features.InventoryUseCase.ConsumeConsumable;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
@@ -20,11 +21,32 @@ public sealed class ConsumeConsumableCommandHandlerTests
         var handler = new ConsumeConsumableCommandHandler(repository.Object, new FixedClock());
 
         ConsumeConsumableResult result = await handler.Handle(
-            new ConsumeConsumableCommand(heroId, itemInstance.Id, "consume-1"),
+            new ConsumeConsumableCommand(
+                heroId,
+                itemInstance.Id,
+                "consume-1",
+                [ConsumableEffectCode.RestoreHp]
+            ),
             TestContext.Current.CancellationToken
         );
 
-        result.Should().Be(new ConsumeConsumableResult(itemInstance.Id, 1, false));
+        result
+            .Should()
+            .BeEquivalentTo(
+                new ConsumeConsumableResult(
+                    itemInstance.Id,
+                    1,
+                    false,
+                    [
+                        new ConsumableEffectView(
+                            ConsumableEffectCode.RestoreHp,
+                            CombatModifierType.Percent,
+                            25,
+                            0
+                        ),
+                    ]
+                )
+            );
         itemInstance.Quantity.Should().Be(1);
         repository.Verify(
             repository =>
@@ -48,7 +70,12 @@ public sealed class ConsumeConsumableCommandHandlerTests
         var handler = new ConsumeConsumableCommandHandler(repository.Object, new FixedClock());
 
         ConsumeConsumableResult result = await handler.Handle(
-            new ConsumeConsumableCommand(heroId, itemInstance.Id, "consume-1"),
+            new ConsumeConsumableCommand(
+                heroId,
+                itemInstance.Id,
+                "consume-1",
+                [ConsumableEffectCode.RestoreHp]
+            ),
             TestContext.Current.CancellationToken
         );
 
@@ -67,6 +94,7 @@ public sealed class ConsumeConsumableCommandHandlerTests
     public async Task Handle_Retry_ReturnsPreviousResultWithoutConsumingAgain()
     {
         Guid heroId = Guid.NewGuid();
+        Guid itemInstanceId = Guid.NewGuid();
         var repository = new Mock<IInventoryRepository>();
         repository
             .Setup(repository =>
@@ -76,12 +104,22 @@ public sealed class ConsumeConsumableCommandHandlerTests
                 )
             )
             .ReturnsAsync(
-                new ConsumableUse { ItemInstanceId = Guid.NewGuid(), RemainingQuantity = 2 }
+                new ConsumableUse
+                {
+                    HeroId = heroId,
+                    ItemInstanceId = itemInstanceId,
+                    RemainingQuantity = 2,
+                }
             );
         var handler = new ConsumeConsumableCommandHandler(repository.Object, new FixedClock());
 
         ConsumeConsumableResult result = await handler.Handle(
-            new ConsumeConsumableCommand(heroId, Guid.NewGuid(), "consume-1"),
+            new ConsumeConsumableCommand(
+                heroId,
+                itemInstanceId,
+                "consume-1",
+                [ConsumableEffectCode.RestoreHp]
+            ),
             TestContext.Current.CancellationToken
         );
 
@@ -106,7 +144,12 @@ public sealed class ConsumeConsumableCommandHandlerTests
 
         Func<Task> action = () =>
             handler.Handle(
-                new ConsumeConsumableCommand(heroId, itemInstance.Id, "consume-1"),
+                new ConsumeConsumableCommand(
+                    heroId,
+                    itemInstance.Id,
+                    "consume-1",
+                    [ConsumableEffectCode.RestoreHp]
+                ),
                 TestContext.Current.CancellationToken
             );
 
@@ -144,7 +187,19 @@ public sealed class ConsumeConsumableCommandHandlerTests
             Id = Guid.NewGuid(),
             Quantity = quantity,
             Status = status,
-            Item = new Item { Category = new Category { Label = "POTION" } },
+            Item = new Item
+            {
+                Category = new Category { Label = "POTION" },
+                Effects =
+                [
+                    new ItemEffect(
+                        ConsumableEffectCode.RestoreHp,
+                        CombatModifierType.Percent,
+                        25,
+                        0
+                    ),
+                ],
+            },
         };
 
     private sealed class FixedClock : IClock

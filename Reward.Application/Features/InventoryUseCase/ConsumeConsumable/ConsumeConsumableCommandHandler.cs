@@ -1,7 +1,6 @@
 using MediatR;
-using Reward.Application.Messaging;
+using Reward.Application.Features.InventoryUseCase.CaptureCombatInventorySnapshot;
 using Reward.Domain.Entities;
-using Reward.Domain.Enums;
 using Reward.Domain.Exceptions;
 using Reward.Domain.Repositories;
 using Reward.Domain.Services;
@@ -22,11 +21,7 @@ public sealed class ConsumeConsumableCommandHandler(IInventoryRepository reposit
         );
         if (existing is not null)
         {
-            return new ConsumeConsumableResult(
-                existing.ItemInstanceId ?? request.ItemInstanceId,
-                existing.RemainingQuantity,
-                true
-            );
+            return Replay(existing, request);
         }
 
         Inventory inventory = await repository.GetByHeroIdForUpdateAsync(
@@ -43,72 +38,66 @@ public sealed class ConsumeConsumableCommandHandler(IInventoryRepository reposit
         );
         if (existing is not null)
         {
-            return new ConsumeConsumableResult(
-                existing.ItemInstanceId ?? request.ItemInstanceId,
-                existing.RemainingQuantity,
-                true
-            );
+            return Replay(existing, request);
         }
 
-        ItemInstance itemInstance = inventory.ItemInstances.SingleOrDefault(instance =>
-            instance.Id == request.ItemInstanceId
-        )
-            ?? throw new KeyNotFoundException(
-                $"Item instance '{request.ItemInstanceId}' was not found."
-            );
-
-        ItemCategory category = itemInstance.Item.Category.Label.ToItemCategory();
-        if (!category.IsConsumable())
-        {
-            throw new ItemNotConsumableException("Only consumables can be consumed.");
-        }
-
-        if (itemInstance.Status == ItemInstanceStatus.Reserved)
-        {
-            throw new ItemUnavailableException("A reserved consumable cannot be consumed.");
-        }
-
-        if (itemInstance.Quantity <= 0)
-        {
-            throw new ItemNotConsumableException("A consumable must have a positive quantity.");
-        }
-
-        int remainingQuantity = itemInstance.Quantity - 1;
-        DateTimeOffset now = clock.UtcNow;
-        var consumableUse = new ConsumableUse
-        {
-            Id = Guid.NewGuid(),
-            HeroId = request.HeroId,
-            ItemInstanceId = itemInstance.Id,
-            IdempotencyKey = request.IdempotencyKey,
-            RemainingQuantity = remainingQuantity,
-            CreatedAt = now,
-        };
-
-        if (remainingQuantity == 0)
-        {
-            repository.RemoveItemInstance(itemInstance);
-            consumableUse.ItemInstanceId = null;
-        }
-        else
-        {
-            itemInstance.Quantity = remainingQuantity;
-            itemInstance.UpdatedAt = now;
-        }
-
-        repository.AddConsumableUse(consumableUse);
-
-        // Committed with the consumption record (transactional outbox). Replays with the
-        // same idempotency key returned above, so the use is published exactly once.
-        repository.AddOutboxMessage(
-            InventoryOutboxMessages.CreateItemConsumed(
-                request.HeroId,
-                itemInstance,
-                request.IdempotencyKey,
-                remainingQuantity,
-                now
+        ItemInstance itemInstance = BagConsumption.GetConsumable(inventory, request.ItemInstanceId);
+        if (
+            !itemInstance.Item.Effects.Any(effect =>
+                request.UsefulEffects.Contains(effect.EffectCode)
             )
+        )
+        {
+            throw new ItemNotConsumableException("This item would have no effect now.");
+        }
+
+        DateTimeOffset now = clock.UtcNow;
+        int remainingQuantity = BagConsumption.TakeUnit(
+            repository,
+            request.HeroId,
+            itemInstance,
+            request.IdempotencyKey,
+            now
         );
-        return new ConsumeConsumableResult(itemInstance.Id, remainingQuantity, false);
+        repository.AddConsumableUse(
+            new ConsumableUse
+            {
+                Id = Guid.NewGuid(),
+                HeroId = request.HeroId,
+                ItemInstanceId = remainingQuantity == 0 ? null : itemInstance.Id,
+                ItemId = itemInstance.ItemId,
+                IdempotencyKey = request.IdempotencyKey,
+                RemainingQuantity = remainingQuantity,
+                CreatedAt = now,
+            }
+        );
+        return new ConsumeConsumableResult(
+            itemInstance.Id,
+            remainingQuantity,
+            AlreadyConsumed: false,
+            ConsumableEffectView.From(itemInstance.Item)
+        );
+    }
+
+    private static ConsumeConsumableResult Replay(
+        ConsumableUse use,
+        ConsumeConsumableCommand request
+    )
+    {
+        Guid itemInstanceId = use.ItemInstanceId ?? request.ItemInstanceId;
+
+        // The caller heals the hero with the effects returned here: a key must not give the
+        // effects of one potion to another hero or for another item.
+        if (use.HeroId != request.HeroId || itemInstanceId != request.ItemInstanceId)
+        {
+            throw new ConsumptionIdempotencyKeyConflictException();
+        }
+
+        return new ConsumeConsumableResult(
+            itemInstanceId,
+            use.RemainingQuantity,
+            AlreadyConsumed: true,
+            use.Item is null ? [] : ConsumableEffectView.From(use.Item)
+        );
     }
 }

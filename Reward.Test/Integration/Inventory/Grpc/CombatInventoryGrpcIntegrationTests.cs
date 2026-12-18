@@ -161,12 +161,25 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
 
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
         RewardDbContext db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
-        var permanent = await db.ItemInstances.SingleAsync(
-            item => item.Id == CombatInventorySeed.PotionInstanceId,
-            CancellationToken
-        );
-        permanent.Quantity.Should().Be(2);
+        (
+            await db.ItemInstances.AnyAsync(
+                item => item.Id == CombatInventorySeed.PotionInstanceId,
+                CancellationToken
+            )
+        )
+            .Should()
+            .BeFalse();
+        (await BagAsync())
+            .Consumables.Should()
+            .NotContain(item => item.Id == CombatInventorySeed.PotionInstanceId.ToString());
         (await db.RunConsumableUses.CountAsync(CancellationToken)).Should().Be(2);
+        (
+            await db
+                .OutboxMessages.Select(message => message.CausationId)
+                .ToListAsync(CancellationToken)
+        )
+            .Should()
+            .BeEquivalentTo(["first", "second"]);
     }
 
     [Fact]
@@ -197,11 +210,12 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
             () => ConsumeAsync(client, wrongKey),
             StatusCode.FailedPrecondition
         );
-        TrainingPotion(await SnapshotAsync(client, runId: otherRun)).Quantity.Should().Be(2);
+        // One left for every run: the first use took the other from the bag.
+        TrainingPotion(await SnapshotAsync(client, runId: otherRun)).Quantity.Should().Be(1);
     }
 
     [Fact]
-    public async Task GetCombatInventorySnapshot_WithRemovedPermanentPile_PreservesRunItem()
+    public async Task GetCombatInventorySnapshot_WithRemovedPermanentPile_DropsTheRunItem()
     {
         await SeedAsync();
         RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
@@ -216,11 +230,157 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
         db.ItemInstances.Remove(permanent);
         await db.SaveChangesAsync(CancellationToken);
 
-        var snapshot = await SnapshotAsync(client);
-        TrainingPotion(snapshot).RunItemId.Should().Be(runItemId);
-        (await ConsumeAsync(client, ConsumeRequest(runItemId, "detached")))
-            .RemainingQuantity.Should()
-            .Be(1);
+        // During the fight, then in the next one.
+        await AssertStatusAsync(
+            () => ConsumeAsync(client, ConsumeRequest(runItemId, "gone")),
+            StatusCode.NotFound
+        );
+        (await SnapshotAsync(client))
+            .Consumables.Should()
+            .NotContain(item => item.RunItemId == runItemId);
+        await AssertStatusAsync(
+            () => ConsumeAsync(client, ConsumeRequest(runItemId, "still-gone")),
+            StatusCode.FailedPrecondition
+        );
+        (await db.RunConsumableUses.CountAsync(CancellationToken)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetCombatInventorySnapshot_AfterLootAndEquipmentChange_UsesTheCurrentBag()
+    {
+        await SeedAsync();
+        RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
+        CombatInventorySnapshot first = await SnapshotAsync(client);
+
+        Guid newSwordId = Guid.NewGuid();
+        await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
+        RewardDbContext db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        var worn = await db
+            .ItemInstances.Include(item => item.Equipment)
+            .SingleAsync(
+                item => item.Id == CombatInventorySeed.WeaponInstanceId,
+                CancellationToken
+            );
+        var wornSlot = worn.Equipment.Single();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        db.Equipment.Remove(wornSlot);
+        worn.Status = Reward.Domain.Enums.ItemInstanceStatus.Available;
+        db.ItemInstances.AddRange(
+            new Reward.Domain.Entities.ItemInstance
+            {
+                Id = newSwordId,
+                InventoryId = worn.InventoryId,
+                ItemId = CombatInventorySeed.WeaponItemId,
+                Quantity = 1,
+                Status = Reward.Domain.Enums.ItemInstanceStatus.Equipped,
+                CreatedAt = now,
+                UpdatedAt = now,
+                Equipment =
+                [
+                    new Reward.Domain.Entities.Equipment
+                    {
+                        HeroId = CombatInventorySeed.HeroId,
+                        SlotId = wornSlot.SlotId,
+                        Quantity = 1,
+                        CreatedAt = now,
+                        UpdatedAt = now,
+                    },
+                ],
+            },
+            new Reward.Domain.Entities.ItemInstance
+            {
+                Id = Guid.NewGuid(),
+                InventoryId = worn.InventoryId,
+                ItemId = ConsumableCatalogueSeed.ManaPotionId,
+                Quantity = 2,
+                Status = Reward.Domain.Enums.ItemInstanceStatus.Available,
+                CreatedAt = now,
+                UpdatedAt = now,
+            }
+        );
+        await db.SaveChangesAsync(CancellationToken);
+
+        CombatInventorySnapshot second = await SnapshotAsync(client);
+        CombatInventorySnapshot third = await SnapshotAsync(client);
+
+        second.ActiveWeapon.ItemInstanceId.Should().Be(newSwordId.ToString());
+        second
+            .Consumables.Single(item =>
+                item.ItemId == ConsumableCatalogueSeed.ManaPotionId.ToString()
+            )
+            .Quantity.Should()
+            .Be(2);
+        second
+            .Consumables.Select(item => item.RunItemId)
+            .Should()
+            .Contain(first.Consumables.Select(item => item.RunItemId));
+        third.ActiveWeapon.Should().Be(second.ActiveWeapon);
+        third.Consumables.Should().Equal(second.Consumables);
+        (await db.ItemSnapshots.CountAsync(CancellationToken)).Should().Be(4);
+        (await db.EquipmentSnapshots.CountAsync(CancellationToken)).Should().Be(1);
+        (await db.RunEquipmentStates.CountAsync(CancellationToken)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ConsumeCombatConsumable_WithTwoUsesOfTheLastPotion_GivesOneSuccess()
+    {
+        await SeedAsync();
+        RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
+        string runItemId = (await SnapshotAsync(client))
+            .Consumables.Single(item =>
+                item.ItemId == ConsumableCatalogueSeed.StrengthVialId.ToString()
+            )
+            .RunItemId;
+
+        StatusCode[] statuses = await Task.WhenAll(
+            TryConsumeAsync(client, ConsumeRequest(runItemId, "left")),
+            TryConsumeAsync(client, ConsumeRequest(runItemId, "right"))
+        );
+
+        statuses.Should().BeEquivalentTo([StatusCode.OK, StatusCode.FailedPrecondition]);
+        (await BagAsync())
+            .Consumables.Should()
+            .NotContain(item => item.Id == CombatInventorySeed.StrengthVialInstanceId.ToString());
+    }
+
+    [Fact]
+    public async Task ConsumeCombatConsumable_WithReservedInstance_ConsumesNothing()
+    {
+        await SeedAsync();
+        RewardCombatService.RewardCombatServiceClient client = Fixture.CreateCombatClient();
+        string runItemId = TrainingPotion(await SnapshotAsync(client)).RunItemId;
+        await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
+        RewardDbContext db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        await db
+            .ItemInstances.Where(item => item.Id == CombatInventorySeed.PotionInstanceId)
+            .ExecuteUpdateAsync(
+                item =>
+                    item.SetProperty(
+                        x => x.Status,
+                        Reward.Domain.Enums.ItemInstanceStatus.Reserved
+                    ),
+                CancellationToken
+            );
+
+        await AssertStatusAsync(
+            () => ConsumeAsync(client, ConsumeRequest(runItemId, "reserved")),
+            StatusCode.FailedPrecondition
+        );
+
+        (await BagAsync())
+            .Consumables.Single(item => item.Id == CombatInventorySeed.PotionInstanceId.ToString())
+            .Quantity.Should()
+            .Be(2);
+        (
+            await db.RunItemStates.SingleAsync(
+                item => item.Id == Guid.Parse(runItemId),
+                CancellationToken
+            )
+        )
+            .Quantity.Should()
+            .Be(2);
+        (await db.RunConsumableUses.CountAsync(CancellationToken)).Should().Be(0);
+        (await db.OutboxMessages.CountAsync(CancellationToken)).Should().Be(0);
     }
 
     [Fact]
@@ -379,27 +539,41 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
         );
         second.HeroId = secondHeroId.ToString();
 
-        StatusCode[] statuses = await Task.WhenAll(TryConsumeAsync(first), TryConsumeAsync(second));
+        StatusCode[] statuses = await Task.WhenAll(
+            TryConsumeAsync(client, first),
+            TryConsumeAsync(client, second)
+        );
 
         statuses.Should().BeEquivalentTo([StatusCode.OK, StatusCode.FailedPrecondition]);
         int firstQuantity = TrainingPotion(await SnapshotAsync(client)).Quantity;
         int secondQuantity = TrainingPotion(await SnapshotAsync(client, secondHeroId)).Quantity;
         new[] { firstQuantity, secondQuantity }.Should().BeEquivalentTo([1, 2]);
         (await db.RunConsumableUses.CountAsync(CancellationToken)).Should().Be(1);
+    }
 
-        async Task<StatusCode> TryConsumeAsync(ConsumeCombatConsumableRequest request)
+    private static async Task<StatusCode> TryConsumeAsync(
+        RewardCombatService.RewardCombatServiceClient client,
+        ConsumeCombatConsumableRequest request
+    )
+    {
+        try
         {
-            try
-            {
-                await ConsumeAsync(client, request);
-                return StatusCode.OK;
-            }
-            catch (RpcException exception)
-            {
-                return exception.StatusCode;
-            }
+            await ConsumeAsync(client, request);
+            return StatusCode.OK;
+        }
+        catch (RpcException exception)
+        {
+            return exception.StatusCode;
         }
     }
+
+    private async Task<HeroInventoryReply> BagAsync() =>
+        await Fixture
+            .CreateClient()
+            .GetHeroInventoryAsync(
+                new GetHeroInventoryRequest { HeroId = CombatInventorySeed.HeroId.ToString() },
+                cancellationToken: CancellationToken
+            );
 
     private async Task SeedAsync()
     {
