@@ -217,7 +217,7 @@ public sealed class GrantEnemyLootGrpcIntegrationTests(EnemyLootGrpcFixture fixt
     }
 
     [Fact]
-    public async Task GrantEnemyLoot_OneInventoryFull_StillGrantsTheLootOfTheOtherHeroes()
+    public async Task GrantEnemyLoot_OneInventoryFull_TheOtherHeroTakesTheWholeLoot()
     {
         // Arrange two heroes, the first one without any room.
         SeededEnemy seeded = await SeedAsync(heroCount: 2, fillInventory: true);
@@ -234,23 +234,20 @@ public sealed class GrantEnemyLootGrpcIntegrationTests(EnemyLootGrpcFixture fixt
             )
         );
 
-        // Assert the second hero keeps their loot, and only they have a persisted reward.
+        // Assert: the loot is one, held by the hero with room; the full one has an empty reward
+        // and is not named, since nothing was left behind for lack of room.
+        reply.FullInventoryHeroIds.Should().BeEmpty();
+        reply.HeroLoots.Should().HaveCount(2);
         reply
-            .HeroLoots.Should()
-            .ContainSingle()
-            .Which.HeroId.Should()
-            .Be(seeded.Heroes[1].HeroId.ToString());
+            .HeroLoots.Single(loot => loot.HeroId == seeded.Heroes[0].HeroId.ToString())
+            .Items.Should()
+            .BeEmpty();
         reply
-            .FullInventoryHeroIds.Should()
-            .ContainSingle()
-            .Which.Should()
-            .Be(seeded.Heroes[0].HeroId.ToString());
+            .HeroLoots.Single(loot => loot.HeroId == seeded.Heroes[1].HeroId.ToString())
+            .Items.Should()
+            .NotBeEmpty();
         (await GetInventoryItemIdsAsync(seeded.Heroes[1].HeroId)).Should().NotBeEmpty();
-        (await GetRewardsAsync())
-            .Should()
-            .ContainSingle()
-            .Which.HeroId.Should()
-            .Be(seeded.Heroes[1].HeroId);
+        (await GetRewardsAsync()).Should().HaveCount(2);
     }
 
     [Fact]
