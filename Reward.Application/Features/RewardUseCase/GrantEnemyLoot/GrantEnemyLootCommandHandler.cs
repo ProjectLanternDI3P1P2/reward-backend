@@ -17,6 +17,7 @@ public sealed class GrantEnemyLootCommandHandler(
     IInventoryRepository inventoryRepository,
     LootSelectionService lootSelectionService,
     BossLootSelectionService bossLootSelectionService,
+    IRandomNumberGenerator random,
     IClock clock,
     ILogger logger
 ) : IRequestHandler<GrantEnemyLootCommand, GrantEnemyLootResult>
@@ -44,6 +45,13 @@ public sealed class GrantEnemyLootCommandHandler(
             .GetEligibleParticipants(request.Participants)
             .OrderBy(participant => participant.HeroId)
             .ToList();
+
+        // Two heroes or more: the loot of the enemy is drawn once and shared out, not drawn
+        // again for each of them (ADR-GLOB-015).
+        if (recipients.Count > 1)
+        {
+            return await ShareAsync(request, recipients, cancellationToken);
+        }
 
         // A replay is answered from the persisted rewards alone, so it still works when the
         // loot table was changed or removed since the first delivery.
@@ -98,6 +106,171 @@ public sealed class GrantEnemyLootCommandHandler(
             heroLoots.OrderBy(heroLoot => heroLoot.HeroId).ToList(),
             fullInventoryHeroIds
         );
+    }
+
+    /// <summary>
+    /// The enemy drops one loot, whoever fought it: each item (a stack) goes to **one** eligible
+    /// hero, drawn with equal chances, never copied to the others. A stack that its hero has no
+    /// room for goes to the next hero who has. A hero who gets nothing keeps an empty reward, so
+    /// that a replay is answered from the persisted rewards alone, table or no table.
+    /// </summary>
+    private async Task<GrantEnemyLootResult> ShareAsync(
+        GrantEnemyLootCommand request,
+        IReadOnlyList<ActivityParticipant> recipients,
+        CancellationToken cancellationToken
+    )
+    {
+        var replayed = new List<GrantedHeroLoot>();
+        foreach (ActivityParticipant recipient in recipients)
+        {
+            RewardEntity? existing = await rewardRepository.GetByKeyAsync(
+                RewardEntity.CreateKey(request.EnemyType, request.EnemyId, recipient.HeroId),
+                cancellationToken
+            );
+            if (existing is not null)
+            {
+                replayed.Add(AcknowledgeDuplicate(existing, request, recipient.HeroId));
+            }
+        }
+
+        // The loot was shared out by a first delivery, in one transaction: answer from it.
+        if (replayed.Count > 0)
+        {
+            return new GrantEnemyLootResult(
+                request.EnemyId,
+                replayed.OrderBy(heroLoot => heroLoot.HeroId).ToList(),
+                []
+            );
+        }
+
+        (LootTable table, RewardSource source) = await LoadLootSourceAsync(
+            request,
+            cancellationToken
+        );
+        // Inventories are locked in hero order, like every other delivery.
+        var inventories = new Dictionary<Guid, Inventory>();
+        foreach (ActivityParticipant recipient in recipients)
+        {
+            inventories[recipient.HeroId] = await inventoryRepository.GetByHeroIdForUpdateAsync(
+                recipient.HeroId,
+                cancellationToken
+            )
+                ?? throw new KeyNotFoundException(
+                    $"Inventory for hero '{recipient.HeroId}' was not found."
+                );
+        }
+
+        DateTimeOffset now = clock.UtcNow;
+        IReadOnlyList<SelectedLootItem> loot = SelectLoot(request.EnemyType, table);
+        // What each hero would hold, to know whether the next stack still fits.
+        Dictionary<Guid, Inventory> copies = inventories.ToDictionary(
+            pair => pair.Key,
+            pair => CopyOf(pair.Value)
+        );
+        var assigned = recipients.ToDictionary(
+            recipient => recipient.HeroId,
+            _ => new List<SelectedLootItem>()
+        );
+        var unplacedFor = new List<Guid>();
+        foreach (SelectedLootItem stack in loot)
+        {
+            int chosen = (int)random.NextInt64(recipients.Count);
+            Guid? taker = null;
+            for (int offset = 0; offset < recipients.Count && taker is null; offset++)
+            {
+                Guid candidate = recipients[(chosen + offset) % recipients.Count].HeroId;
+                if (CanReceive(copies[candidate], [stack], now))
+                {
+                    taker = candidate;
+                }
+            }
+
+            if (taker is not { } heroId)
+            {
+                logger.Warning(
+                    "Enemy loot {EnemyId}: no eligible hero has room for {ItemId}; the stack is lost",
+                    request.EnemyId,
+                    stack.Item.Id
+                );
+                unplacedFor.Add(recipients[chosen].HeroId);
+                continue;
+            }
+
+            assigned[heroId].Add(stack);
+            var rehearsal = new RewardEntity { Id = Guid.NewGuid() };
+            rehearsal.CreditItem(copies[heroId], stack.Item, stack.Quantity, now);
+        }
+
+        var heroLoots = new List<GrantedHeroLoot>();
+        foreach (ActivityParticipant recipient in recipients)
+        {
+            heroLoots.Add(
+                GrantShare(
+                    request,
+                    source,
+                    recipient,
+                    inventories[recipient.HeroId],
+                    assigned[recipient.HeroId],
+                    now
+                )
+            );
+        }
+
+        return new GrantEnemyLootResult(
+            request.EnemyId,
+            heroLoots.OrderBy(heroLoot => heroLoot.HeroId).ToList(),
+            unplacedFor.Distinct().Order().ToList()
+        );
+    }
+
+    private GrantedHeroLoot GrantShare(
+        GrantEnemyLootCommand request,
+        RewardSource source,
+        ActivityParticipant recipient,
+        Inventory inventory,
+        IReadOnlyList<SelectedLootItem> stacks,
+        DateTimeOffset now
+    )
+    {
+        string rewardKey = RewardEntity.CreateKey(
+            request.EnemyType,
+            request.EnemyId,
+            recipient.HeroId
+        );
+        var reward = new RewardEntity
+        {
+            Id = Guid.NewGuid(),
+            HeroId = recipient.HeroId,
+            RunId = request.RunId,
+            RewardSourceId = source.Id,
+            RewardSource = source,
+            Type = RewardType.Item,
+            Status = RewardStatus.Pending,
+            RewardKey = rewardKey,
+            // One copy of each stack, to one hero of the group.
+            Distribution = RewardDistribution.Unique,
+            CauseId = request.EnemyId,
+            RecipientPlayerId = recipient.PlayerId,
+            CreatedAt = now,
+        };
+        foreach (SelectedLootItem stack in stacks)
+        {
+            inventoryRepository.AddItemInstance(
+                reward.CreditItem(inventory, stack.Item, stack.Quantity, now)
+            );
+        }
+
+        reward.Status = RewardStatus.Applied;
+        rewardRepository.Add(reward);
+        logger.Information(
+            "Enemy loot {RewardKey}: hero {HeroId} takes {StackCount} stack(s) of {EnemyType} {EnemyId}",
+            rewardKey,
+            recipient.HeroId,
+            stacks.Count,
+            request.EnemyType,
+            request.EnemyId
+        );
+        return ToHeroLoot(reward, alreadyGranted: false);
     }
 
     private async Task<(LootTable Table, RewardSource Source)> LoadLootSourceAsync(
@@ -231,13 +404,8 @@ public sealed class GrantEnemyLootCommandHandler(
     // Credits the loot to a throwaway copy of the inventory first. The real inventory is a
     // tracked entity that crediting would change, so a hero that cannot hold everything
     // would otherwise keep the part that fitted.
-    private static bool CanReceive(
-        Inventory inventory,
-        IReadOnlyList<SelectedLootItem> loot,
-        DateTimeOffset now
-    )
-    {
-        var inventoryCopy = new Inventory
+    private static Inventory CopyOf(Inventory inventory) =>
+        new()
         {
             Id = inventory.Id,
             HeroId = inventory.HeroId,
@@ -245,6 +413,15 @@ public sealed class GrantEnemyLootCommandHandler(
             PotionCapacity = inventory.PotionCapacity,
             ItemInstances = inventory.ItemInstances.ToList(),
         };
+
+    private static bool CanReceive(
+        Inventory inventory,
+        IReadOnlyList<SelectedLootItem> loot,
+        DateTimeOffset now
+    )
+    {
+        // Rehearse on a copy: CanReceive itself must leave the inventory it is given untouched.
+        Inventory inventoryCopy = CopyOf(inventory);
         var dryRunReward = new RewardEntity { Id = Guid.NewGuid() };
 
         try

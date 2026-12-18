@@ -3,7 +3,11 @@ namespace Reward.Domain.Services;
 /// <summary>One uniform, inclusive draw for the entire winning combat.</summary>
 public static class CombatXpFormula
 {
-    public const int Version = 1;
+    /// <summary>Version 2: a run started by a group earns 15 % less (ADR-GLOB-015).</summary>
+    public const int Version = 2;
+
+    /// <summary>Experience lost by every hero when the run was started by two or more.</summary>
+    public const int GroupMalusPercent = 15;
 
     public static (long Minimum, long Maximum) Bounds(int dungeonLevel, int floor)
     {
@@ -29,5 +33,15 @@ public static class CombatXpFormula
     {
         var (minimum, maximum) = Bounds(dungeonLevel, floor);
         return minimum + random.NextInt64(maximum - minimum + 1);
+    }
+
+    /// <summary>
+    /// The draw once the group malus applies: 15 % off for a run started by two heroes or more,
+    /// whoever is still standing, rounded down and never below one. A solo run keeps it whole.
+    /// </summary>
+    public static long ForParty(long amount, int partySize)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
+        return partySize < 2 ? amount : Math.Max(1, amount * (100 - GroupMalusPercent) / 100);
     }
 }
