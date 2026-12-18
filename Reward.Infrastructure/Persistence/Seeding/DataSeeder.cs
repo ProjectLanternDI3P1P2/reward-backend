@@ -53,6 +53,9 @@ public static class DataSeeder
 
         await SeedItemsAsync(context, cancellationToken);
 
+        // Generated items seeded with a Bogus stock text get their useful description.
+        await SeedGeneratedDescriptionsAsync(context, cancellationToken);
+
         // Give every equippable item its stats, also in databases seeded before items had any.
         await SeedItemStatsAsync(context, cancellationToken);
 
@@ -64,6 +67,126 @@ public static class DataSeeder
             cancellationToken
         );
         await ConsumableLootSeed.SeedAsync(context, consumables, cancellationToken);
+
+        // Also in databases seeded before: a consumable without effect must not drop.
+        await RemoveLootWithoutEffectAsync(context, cancellationToken);
+
+        // After every loot table, also in databases seeded before loot required a level.
+        await SeedLootLevelsAsync(context, cancellationToken);
+    }
+
+    /// <summary>
+    /// Replaces the stock texts of generated items, and only them: a description written by
+    /// hand never equals a Bogus stock text, so it is never overwritten.
+    /// </summary>
+    private static async Task SeedGeneratedDescriptionsAsync(
+        RewardDbContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<string> stockDescriptions = RewardFakeDataGenerator.StockDescriptions;
+        List<Item> items = await context
+            .Items.Include(item => item.Category)
+            .Include(item => item.Rarity)
+            .Where(item => stockDescriptions.Contains(item.Description))
+            .ToListAsync(cancellationToken);
+        foreach (Item item in items)
+        {
+            item.Description = RewardFakeDataGenerator.DescribeItem(
+                item.Category.Label,
+                item.Rarity.Label
+            );
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Takes out of every loot table the consumables that have no effect: drinking them does
+    /// nothing. The items stay, they may sit in inventories. A rarity rule left without entries
+    /// is removed too, because the draw refuses a table with an empty rule.
+    /// </summary>
+    private static async Task RemoveLootWithoutEffectAsync(
+        RewardDbContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        string[] consumableCategories = ConsumableCategories();
+        context.LootTableEntries.RemoveRange(
+            await context
+                .LootTableEntries.Where(entry =>
+                    consumableCategories.Contains(entry.Item.Category.Label.ToUpper())
+                    && !entry.Item.Effects.Any()
+                )
+                .ToListAsync(cancellationToken)
+        );
+        await context.SaveChangesAsync(cancellationToken);
+
+        context.LootRarityRules.RemoveRange(
+            await context
+                .LootRarityRules.Where(rule => !rule.Entries.Any())
+                .ToListAsync(cancellationToken)
+        );
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static string[] ConsumableCategories() =>
+        Enum.GetValues<ItemCategory>()
+            .Where(category => category.IsConsumable())
+            .Select(category => category.ToCode())
+            .ToArray();
+
+    /// <summary>
+    /// Items a loot table can drop require a level by rarity, consumables level 1: their level is
+    /// reset from the rarity at every start, so a level set by hand on them does not last. Items
+    /// outside every loot table, such as the rest of the generated catalogue that only fills the
+    /// development inventories, keep their level.
+    /// </summary>
+    private static async Task SeedLootLevelsAsync(
+        RewardDbContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        List<Item> items = await context
+            .Items.Include(item => item.Category)
+            .Include(item => item.Rarity)
+            .Where(item => context.LootTableEntries.Any(entry => entry.ItemId == item.Id))
+            .ToListAsync(cancellationToken);
+        foreach (Item item in items)
+        {
+            if (item.Category.Label.TryToItemCategory()?.IsConsumable() == true)
+            {
+                item.LevelRequired = 1;
+            }
+            else if (Enum.TryParse(item.Rarity.Label, ignoreCase: true, out ItemRarity rarity))
+            {
+                item.LevelRequired = rarity.ToLevelRequired();
+            }
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Gives seeded items created before they had a description their sentence. A description
+    /// already written is kept.
+    /// </summary>
+    internal static async Task FillEmptyDescriptionsAsync(
+        RewardDbContext context,
+        IReadOnlyDictionary<Guid, string> descriptions,
+        CancellationToken cancellationToken
+    )
+    {
+        Guid[] ids = descriptions.Keys.ToArray();
+        List<Item> items = await context
+            .Items.Where(item => ids.Contains(item.Id) && item.Description == "")
+            .ToListAsync(cancellationToken);
+        foreach (Item item in items)
+        {
+            item.Description = descriptions[item.Id];
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
     }
 
     private static async Task SeedItemsAsync(
@@ -236,7 +359,12 @@ public static class DataSeeder
     )
     {
         // Reuse the seeded catalogue so generated loot is immediately meaningful to developers.
+        // Generated consumables have no effect: drinking them would do nothing, so they never drop.
+        string[] consumableCategories = ConsumableCategories();
         List<Item> items = await CatalogueItems(context)
+            .Where(item =>
+                !consumableCategories.Contains(item.Category.Label.ToUpper()) || item.Effects.Any()
+            )
             .Include(item => item.Rarity)
             .OrderBy(item => item.Id)
             .ToListAsync(cancellationToken);

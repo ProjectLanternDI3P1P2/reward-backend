@@ -32,10 +32,32 @@ public sealed record InventoryItem(
     /// Empty for consumables and items without stats.
     /// </summary>
     public IReadOnlyList<InventoryItemStat> Stats { get; init; } = [];
+
+    public string Description { get; init; } = string.Empty;
+
+    public int LevelRequired { get; init; }
+
+    /// <summary>What a consumable does when used. Empty for other items.</summary>
+    public IReadOnlyList<InventoryItemEffect> Effects { get; init; } = [];
+
+    /// <summary>
+    /// Why this hero cannot equip the item ("Requires level 5", "Not for your class"), or
+    /// <c>null</c>: also for consumables, items that cannot be equipped, equipped items, and
+    /// when the hero was not verified for this request.
+    /// </summary>
+    public string? EquipBlockReason { get; init; }
 }
 
 /// <summary>One stat bonus of an item, e.g. ATTACK +4 (type FLAT).</summary>
 public sealed record InventoryItemStat(string Stat, decimal Value, string Type);
+
+/// <summary>One effect of a consumable, e.g. RESTORE_HP 25 PERCENT, instant (0 turns).</summary>
+public sealed record InventoryItemEffect(
+    string Effect,
+    string ValueType,
+    decimal Value,
+    int DurationTurns
+);
 
 /// <summary>An equipment slot, identified by the id the equip command expects.</summary>
 public sealed record InventorySlot(Guid Id, string Name);

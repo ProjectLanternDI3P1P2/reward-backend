@@ -63,6 +63,89 @@ public sealed class GetHeroInventoryIntegrationTests(InventoryControllerFixture 
     }
 
     [Fact]
+    public async Task GetByHeroId_ItemSheets_ExposeDescriptionLevelEffectsAndEquipBlockReason()
+    {
+        // Arrange a level 1 hero with a level 5 axe and a potion that restores health.
+        Guid heroId = Guid.NewGuid();
+        Guid potionId = Guid.NewGuid();
+        Guid axeId = Guid.NewGuid();
+        await SeedInventoryAsync(heroId, Guid.NewGuid(), potionId);
+        await using (AsyncServiceScope scope = Fixture.Services.CreateAsyncScope())
+        {
+            RewardDbContext dbContext = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+            Item potion = dbContext
+                .ItemInstances.Where(x => x.Id == potionId)
+                .Select(x => x.Item)
+                .Single();
+            var restoreHp = new ItemEffect(
+                ConsumableEffectCode.RestoreHp,
+                CombatModifierType.Percent,
+                25,
+                0
+            );
+            // The effect has its own id: Add marks it new, where the navigation alone would update it.
+            dbContext.Add(restoreHp);
+            potion.Effects.Add(restoreHp);
+            Item sword = dbContext.Items.Single(item => item.Name == "Obsidian Blade");
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            dbContext.ItemInstances.Add(
+                new ItemInstance
+                {
+                    Id = axeId,
+                    InventoryId = dbContext.Inventories.Single(x => x.HeroId == heroId).Id,
+                    Item = new Item
+                    {
+                        Id = Guid.NewGuid(),
+                        CategoryId = sword.CategoryId,
+                        RarityId = sword.RarityId,
+                        Name = "Heavy axe",
+                        Description = "A heavy axe.",
+                        LevelRequired = 5,
+                        CreatedAt = now,
+                        UpdatedAt = now,
+                    },
+                    Status = ItemInstanceStatus.Available,
+                    Quantity = 1,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                }
+            );
+            await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // Act
+        HttpResponseMessage response = await Fixture.HttpClient.GetAsync(
+            $"/api/rewards/v1/heroes/{heroId}/inventory",
+            TestContext.Current.CancellationToken
+        );
+
+        // Assert the wire names.
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(
+            TestContext.Current.CancellationToken
+        );
+        System.Text.Json.JsonElement axe = body.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == axeId);
+        axe.GetProperty("description").GetString().Should().Be("A heavy axe.");
+        axe.GetProperty("levelRequired").GetInt32().Should().Be(5);
+        axe.GetProperty("equipBlockReason").GetString().Should().Be("Requires level 5");
+        axe.GetProperty("effects").GetArrayLength().Should().Be(0);
+
+        System.Text.Json.JsonElement potionItem = body.GetProperty("consumables")[0];
+        potionItem.GetProperty("description").GetString().Should().Be("A potion.");
+        potionItem
+            .GetProperty("equipBlockReason")
+            .ValueKind.Should()
+            .Be(System.Text.Json.JsonValueKind.Null);
+        System.Text.Json.JsonElement effect = potionItem.GetProperty("effects")[0];
+        effect.GetProperty("effect").GetString().Should().Be("RESTORE_HP");
+        effect.GetProperty("valueType").GetString().Should().Be("PERCENT");
+        effect.GetProperty("value").GetDecimal().Should().Be(25);
+        effect.GetProperty("durationTurns").GetInt32().Should().Be(0);
+    }
+
+    [Fact]
     public async Task GetByHeroId_WhenInventoryDoesNotExist_ReturnsNotFound()
     {
         HttpResponseMessage response = await Fixture.HttpClient.GetAsync(
