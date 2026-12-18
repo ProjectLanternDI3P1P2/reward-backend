@@ -12,7 +12,7 @@ public sealed class UniqueRewardRecipientSelectorTests
     public void SelectRecipient_SingleEligiblePlayer_SelectsThatPlayer()
     {
         // Arrange
-        ActivityParticipant eligible = CreateParticipant(ParticipationStatus.Dead);
+        ActivityParticipant eligible = CreateParticipant(ParticipationStatus.Disconnected);
         ActivityParticipant left = CreateParticipant(ParticipationStatus.Left);
 
         // Act
@@ -52,7 +52,7 @@ public sealed class UniqueRewardRecipientSelectorTests
         ActivityParticipant[] eligible =
         [
             CreateParticipant(ParticipationStatus.Active),
-            CreateParticipant(ParticipationStatus.Dead),
+            CreateParticipant(ParticipationStatus.Disconnected),
             CreateParticipant(ParticipationStatus.Disconnected),
             CreateParticipant(ParticipationStatus.Active),
         ];

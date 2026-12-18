@@ -46,4 +46,53 @@ public sealed class CombatResolutionDecoderTests
             CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId).Should().BeNull();
         }
     }
+
+    [Fact]
+    public void Decode_LeavesTheKnockedOutHeroesOutOfTheEarners()
+    {
+        CombatResolved input = CombatFixture.Victory();
+        input.Participants[1].KnockedOut = true;
+
+        var command = CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId);
+
+        command!
+            .Combat.Participants.Select(hero => hero.HeroId)
+            .Should()
+            .Equal(input.Participants[0].HeroId);
+    }
+
+    [Fact]
+    public void Decode_ARunStartedByAGroupKeepsItsSizeWhoeverIsStanding()
+    {
+        CombatResolved input = CombatFixture.Victory();
+        input.Participants.RemoveAt(1);
+        input.PartySize = 3;
+
+        var command = CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId);
+
+        command!.Combat.PartySize.Should().Be(3);
+        command.Combat.Participants.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Decode_WithoutAPartySize_GuessesFromTheFighters()
+    {
+        CombatResolved input = CombatFixture.Victory();
+
+        var command = CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId);
+
+        command!.Combat.PartySize.Should().Be(2);
+    }
+
+    [Fact]
+    public void Decode_AWonFightWithNobodyStanding_IsNotRewarded()
+    {
+        CombatResolved input = CombatFixture.Victory();
+        foreach (CombatParticipant hero in input.Participants)
+        {
+            hero.KnockedOut = true;
+        }
+
+        CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId).Should().BeNull();
+    }
 }
