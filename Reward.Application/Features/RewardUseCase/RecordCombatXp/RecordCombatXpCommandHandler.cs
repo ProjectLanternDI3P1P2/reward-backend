@@ -35,7 +35,10 @@ public sealed class RecordCombatXpCommandHandler(
         {
             MessageId = messageId.ToString("D"),
             Combat = combat,
-            Amount = CombatXpFormula.Draw(combat.DungeonLevel, combat.Floor, random),
+            Amount = CombatXpFormula.ForParty(
+                CombatXpFormula.Draw(combat.DungeonLevel, combat.Floor, random),
+                combat.PartySize
+            ),
             FormulaVersion = CombatXpFormula.Version,
         };
 
