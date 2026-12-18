@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
+using Reward.Domain.Exceptions;
 
 namespace Reward.Test.Domain.Entities;
 
@@ -128,6 +129,158 @@ public sealed class RunInventorySessionTests
                 && equipment.RunItemStateId == swordStack.Id
                 && equipment.RunItemState == swordStack
             );
+    }
+
+    [Fact]
+    public void Refresh_AfterTheBagChanged_FollowsItAndKeepsTheRunItemIds()
+    {
+        Guid heroId = Guid.NewGuid();
+        DateTimeOffset start = DateTimeOffset.UnixEpoch;
+        ItemInstance oldSword = CreateInstance(ItemCategory.Sword, 1);
+        Equipment rightHand = CreateEquipment(oldSword.Id, heroId, EquipmentSlotName.RightHand);
+        oldSword.Equipment = [rightHand];
+        ItemInstance potion = CreateInstance(ItemCategory.Potion, 3);
+        ItemInstance soldVial = CreateInstance(ItemCategory.Vial, 2);
+        var inventory = new Inventory
+        {
+            Id = Guid.NewGuid(),
+            HeroId = heroId,
+            ItemInstances = [oldSword, potion, soldVial],
+        };
+        RunInventorySession session = RunInventorySession.StartCombat(
+            inventory,
+            Guid.NewGuid(),
+            start
+        );
+        Guid RunIdOf(ItemInstance instance) =>
+            session.ItemStates.Single(item => item.ItemInstanceId == instance.Id).Id;
+        Guid oldSwordRunId = RunIdOf(oldSword);
+        Guid potionRunId = RunIdOf(potion);
+        Guid vialRunId = RunIdOf(soldVial);
+
+        ItemInstance newSword = CreateInstance(ItemCategory.Sword, 1);
+        newSword.Equipment =
+        [
+            new Equipment
+            {
+                HeroId = heroId,
+                ItemInstanceId = newSword.Id,
+                Slot = rightHand.Slot,
+                Quantity = 1,
+            },
+        ];
+        oldSword.Equipment = [];
+        potion.Quantity = 1;
+        potion.Status = ItemInstanceStatus.Reserved;
+        inventory.ItemInstances = [oldSword, potion, newSword];
+        session.Refresh(inventory, start.AddHours(1));
+
+        session.ItemStates.Should().HaveCount(4);
+        RunIdOf(oldSword).Should().Be(oldSwordRunId);
+        RunItemState runPotion = session.ItemStates.Single(item => item.Id == potionRunId);
+        runPotion.ItemInstanceId.Should().Be(potion.Id);
+        runPotion.Quantity.Should().Be(1);
+        runPotion.State.Should().Be(ItemInstanceStatus.Reserved.ToCode());
+        session.ItemStates.Single(item => item.Id == vialRunId).Quantity.Should().Be(0);
+        session.GetUsableConsumables().Should().BeEmpty();
+        session.EquipmentStates.Should().ContainSingle();
+        session.GetActiveWeapon()!.ItemInstanceId.Should().Be(newSword.Id);
+        session
+            .InventorySnapshot.ItemSnapshots.Select(item => (item.ItemInstanceId, item.Quantity))
+            .Should()
+            .BeEquivalentTo([(oldSword.Id, 1), (potion.Id, 3), (soldVial.Id, 2)]);
+        session
+            .InventorySnapshot.EquipmentSnapshots.Should()
+            .ContainSingle()
+            .Which.ItemInstanceId.Should()
+            .Be(oldSword.Id);
+    }
+
+    public enum EquipmentIssue
+    {
+        ForeignEquipmentSession,
+        MissingItemNavigation,
+        MismatchedRunItemId,
+        ForeignItemPresent,
+        ForeignItemAbsent,
+        SameSessionItemAbsent,
+    }
+
+    [Theory]
+    [InlineData(EquipmentIssue.ForeignEquipmentSession)]
+    [InlineData(EquipmentIssue.MissingItemNavigation)]
+    [InlineData(EquipmentIssue.MismatchedRunItemId)]
+    [InlineData(EquipmentIssue.ForeignItemPresent)]
+    [InlineData(EquipmentIssue.ForeignItemAbsent)]
+    [InlineData(EquipmentIssue.SameSessionItemAbsent)]
+    public void GetActiveWeapon_WithInconsistentEquipment_RejectsIt(EquipmentIssue issue)
+    {
+        Guid sessionId = Guid.NewGuid();
+        var item = new RunItemState
+        {
+            Id = Guid.NewGuid(),
+            RunInventorySessionId = sessionId,
+            Item = new Item { Category = new Category { Label = ItemCategory.Weapon.ToCode() } },
+            Quantity = 1,
+            State = ItemInstanceStatus.Equipped.ToCode(),
+        };
+        var equipment = new RunEquipmentState
+        {
+            RunInventorySessionId = sessionId,
+            RunItemStateId = item.Id,
+            RunItemState = item,
+            Slot = new EquipmentSlot { Name = EquipmentSlotName.RightHand.ToCode() },
+        };
+        var session = new RunInventorySession
+        {
+            Id = sessionId,
+            Status = RunInventorySessionStatus.Active,
+            EquipmentStates = [equipment],
+            ItemStates = [item],
+        };
+        switch (issue)
+        {
+            case EquipmentIssue.ForeignEquipmentSession:
+                equipment.RunInventorySessionId = Guid.NewGuid();
+                break;
+            case EquipmentIssue.MissingItemNavigation:
+                equipment.RunItemState = null!;
+                break;
+            case EquipmentIssue.MismatchedRunItemId:
+                equipment.RunItemStateId = Guid.NewGuid();
+                break;
+            case EquipmentIssue.ForeignItemPresent:
+                item.RunInventorySessionId = Guid.NewGuid();
+                break;
+            case EquipmentIssue.ForeignItemAbsent:
+                item.RunInventorySessionId = Guid.NewGuid();
+                session.ItemStates.Clear();
+                break;
+            case EquipmentIssue.SameSessionItemAbsent:
+                session.ItemStates.Clear();
+                break;
+        }
+
+        Action getWeapon = () => session.GetActiveWeapon();
+
+        getWeapon.Should().Throw<RunItemNotInSessionException>();
+    }
+
+    private static ItemInstance CreateInstance(ItemCategory category, int quantity)
+    {
+        var item = new Item
+        {
+            Id = Guid.NewGuid(),
+            Category = new Category { Label = category.ToCode() },
+        };
+        return new ItemInstance
+        {
+            Id = Guid.NewGuid(),
+            Item = item,
+            ItemId = item.Id,
+            Status = ItemInstanceStatus.Available,
+            Quantity = quantity,
+        };
     }
 
     private static Equipment CreateEquipment(

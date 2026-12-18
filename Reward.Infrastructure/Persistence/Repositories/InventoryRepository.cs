@@ -52,6 +52,9 @@ public sealed class InventoryRepository(RewardDbContext dbContext) : IInventoryR
                     .ThenInclude(item => item.ClassTags)
                         .ThenInclude(itemClassTag => itemClassTag.ClassTag)
             .Include(inventory => inventory.ItemInstances)
+                .ThenInclude(itemInstance => itemInstance.Item)
+                    .ThenInclude(item => item.Effects)
+            .Include(inventory => inventory.ItemInstances)
                 .ThenInclude(itemInstance => itemInstance.Equipment)
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -96,10 +99,12 @@ public sealed class InventoryRepository(RewardDbContext dbContext) : IInventoryR
         string idempotencyKey,
         CancellationToken cancellationToken
     ) =>
-        dbContext.ConsumableUses.SingleOrDefaultAsync(
-            consumableUse => consumableUse.IdempotencyKey == idempotencyKey,
-            cancellationToken
-        );
+        dbContext
+            .ConsumableUses.Include(consumableUse => consumableUse.Item!.Effects)
+            .SingleOrDefaultAsync(
+                consumableUse => consumableUse.IdempotencyKey == idempotencyKey,
+                cancellationToken
+            );
 
     public void AddInventory(Inventory inventory) => dbContext.Inventories.Add(inventory);
 

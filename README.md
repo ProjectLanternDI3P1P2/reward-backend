@@ -124,6 +124,11 @@ The REST API remains the client-facing interface. Locally, gRPC listens on
 `http://localhost:8081`; Docker binds it only to loopback. In Kubernetes, expose
 that port through an internal-only Service, never through the ingress.
 
+`RewardInventoryService/UseRunConsumable` lets Dungeon consume a potion of a hero
+during a run, out of a fight. It refuses, without consuming, an item that has none
+of the `useful_effects`. There is no public route to consume an item: a player
+could lose a potion outside a run.
+
 Concrete gRPC service implementations in `Presentation/Grpc/Services` are mapped
 automatically at startup. A new service only needs to inherit from its generated
 contract base class; no additional `MapGrpcService<T>()` call is needed.
