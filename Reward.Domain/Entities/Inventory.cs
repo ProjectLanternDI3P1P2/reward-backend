@@ -7,6 +7,9 @@ public sealed class Inventory
 {
     public const int MaximumItemSlots = 40;
     public const int MaximumPotionSlots = 20;
+
+    /// <summary>The most units of a stackable item, such as a potion, in one slot.</summary>
+    public const int MaximumStackSize = 16;
     public Guid Id { get; set; }
     public Guid HeroId { get; set; }
     public int ItemCapacity { get; set; }
@@ -46,29 +49,67 @@ public sealed class Inventory
     }
 
     /// <summary>
-    /// Puts the item with the stack of the same item already in the bag, which takes no slot,
-    /// or else in a slot of its own. Returns the stack that now holds it.
+    /// Fills the stacks of the same stackable item already in the bag, which takes no slot, then
+    /// opens new ones for the rest. Returns the stacks that received something; their quantity is
+    /// what they hold in total.
     /// </summary>
-    public ItemInstance ReceiveInStack(ItemInstance itemInstance)
+    public IReadOnlyList<ItemInstance> ReceiveInStacks(ItemInstance itemInstance)
     {
         ArgumentNullException.ThrowIfNull(itemInstance);
+        if (!itemInstance.Item.Stackable)
+        {
+            Receive(itemInstance);
+            return [itemInstance];
+        }
 
         // ponytail: a stack on sale is told by its Reserved status. No use case lists items
         // yet: the one that does must reserve the stack, or check the listings here.
-        ItemInstance? stack = itemInstance.Item.Stackable
-            ? ItemInstances.FirstOrDefault(held =>
-                held.ItemId == itemInstance.ItemId && held.Status == ItemInstanceStatus.Available
-            )
-            : null;
-        if (stack is null)
+        List<ItemInstance> stacks = [];
+        foreach (
+            ItemInstance held in ItemInstances
+                .Where(held =>
+                    held.ItemId == itemInstance.ItemId
+                    && held.Status == ItemInstanceStatus.Available
+                    && held.Quantity < MaximumStackSize
+                )
+                .OrderBy(held => held.CreatedAt)
+                .ThenBy(held => held.Id)
+                .ToList()
+        )
         {
-            Receive(itemInstance);
-            return itemInstance;
+            int moved = Math.Min(MaximumStackSize - held.Quantity, itemInstance.Quantity);
+            held.Quantity += moved;
+            held.UpdatedAt = itemInstance.UpdatedAt;
+            stacks.Add(held);
+            itemInstance.Quantity -= moved;
+            if (itemInstance.Quantity == 0)
+            {
+                return stacks;
+            }
         }
 
-        stack.Quantity += itemInstance.Quantity;
-        stack.UpdatedAt = itemInstance.UpdatedAt;
-        return stack;
+        while (itemInstance.Quantity > MaximumStackSize)
+        {
+            var full = new ItemInstance
+            {
+                Id = Guid.NewGuid(),
+                ItemId = itemInstance.ItemId,
+                InventoryId = itemInstance.InventoryId,
+                Item = itemInstance.Item,
+                Inventory = itemInstance.Inventory,
+                Status = itemInstance.Status,
+                Quantity = MaximumStackSize,
+                CreatedAt = itemInstance.CreatedAt,
+                UpdatedAt = itemInstance.UpdatedAt,
+            };
+            Receive(full);
+            stacks.Add(full);
+            itemInstance.Quantity -= MaximumStackSize;
+        }
+
+        Receive(itemInstance);
+        stacks.Add(itemInstance);
+        return stacks;
     }
 
     /// <summary>Number of potion slots (or non-potion slots) currently occupied.</summary>

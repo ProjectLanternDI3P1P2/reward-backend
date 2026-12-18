@@ -193,13 +193,17 @@ public sealed class GrantEnemyLootCommandHandler(
         };
         foreach (SelectedLootItem selected in loot)
         {
-            ItemInstance itemInstance = reward.CreditItem(
-                inventory,
-                selected.Item,
-                selected.Quantity,
-                now
-            );
-            inventoryRepository.AddItemInstance(itemInstance);
+            foreach (
+                ItemInstance stack in reward.CreditItem(
+                    inventory,
+                    selected.Item,
+                    selected.Quantity,
+                    now
+                )
+            )
+            {
+                inventoryRepository.AddItemInstance(stack);
+            }
         }
 
         // The reward and its items are committed in the same transaction, so a persisted
@@ -252,6 +256,7 @@ public sealed class GrantEnemyLootCommandHandler(
                     Item = held.Item,
                     Status = held.Status,
                     Quantity = held.Quantity,
+                    CreatedAt = held.CreatedAt,
                 })
                 .ToList(),
         };

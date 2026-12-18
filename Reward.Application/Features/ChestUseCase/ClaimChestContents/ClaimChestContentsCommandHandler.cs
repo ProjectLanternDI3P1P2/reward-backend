@@ -92,12 +92,12 @@ public sealed class ClaimChestContentsCommandHandler(
                 )
             )
             {
-                // What the chest gave, not what the stack holds in total.
+                // What the chest gave, not what the stacks hold in total.
                 int claimedQuantity = itemInstance.Quantity;
-                ItemInstance stack = inventory.ReceiveInStack(itemInstance);
-                rewardItem.ItemInstanceId ??= stack.Id;
-                stacks.Add(stack);
-                claimedItems.Add(new ClaimedChestItem(stack.Id, stack.ItemId, claimedQuantity));
+                IReadOnlyList<ItemInstance> received = inventory.ReceiveInStacks(itemInstance);
+                rewardItem.ItemInstanceId ??= received[0].Id;
+                stacks.AddRange(received);
+                claimedItems.Add(new ClaimedChestItem(received[0].Id, item.Id, claimedQuantity));
             }
         }
 

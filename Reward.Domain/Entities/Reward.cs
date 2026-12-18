@@ -39,10 +39,15 @@ public sealed class Reward
 
     /// <summary>
     /// Adds <paramref name="item"/> to the inventory, within its capacity, and records it as
-    /// part of this reward. Returns the stack that holds it: a new one, or the one the hero
+    /// part of this reward. Returns the stacks that hold it: new ones, or those the hero
     /// already had.
     /// </summary>
-    public ItemInstance CreditItem(Inventory inventory, Item item, int quantity, DateTimeOffset now)
+    public IReadOnlyList<ItemInstance> CreditItem(
+        Inventory inventory,
+        Item item,
+        int quantity,
+        DateTimeOffset now
+    )
     {
         ArgumentNullException.ThrowIfNull(inventory);
         ArgumentNullException.ThrowIfNull(item);
@@ -59,7 +64,7 @@ public sealed class Reward
             CreatedAt = now,
             UpdatedAt = now,
         };
-        ItemInstance stack = inventory.ReceiveInStack(itemInstance);
+        IReadOnlyList<ItemInstance> stacks = inventory.ReceiveInStacks(itemInstance);
 
         // Preserve the display values recorded when this item was awarded.
         Items.Add(
@@ -68,7 +73,7 @@ public sealed class Reward
                 Id = Guid.NewGuid(),
                 RewardId = Id,
                 ItemId = item.Id,
-                ItemInstanceId = stack.Id,
+                ItemInstanceId = stacks[0].Id,
                 ItemNameSnapshot = item.Name,
                 ItemRaritySnapshot = item.Rarity?.Label ?? string.Empty,
                 Quantity = quantity,
@@ -76,6 +81,6 @@ public sealed class Reward
             }
         );
 
-        return stack;
+        return stacks;
     }
 }
