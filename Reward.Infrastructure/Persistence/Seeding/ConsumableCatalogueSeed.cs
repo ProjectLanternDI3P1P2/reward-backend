@@ -19,6 +19,7 @@ public static class ConsumableCatalogueSeed
     private sealed record Definition(
         Guid Id,
         string Name,
+        string Description,
         ItemCategory Category,
         ItemRarity Rarity,
         ConsumableEffectCode Effect,
@@ -33,6 +34,7 @@ public static class ConsumableCatalogueSeed
         new(
             HealthPotionId,
             "Health potion",
+            "A bitter red draught. Restores a quarter of your health.",
             ItemCategory.Potion,
             ItemRarity.Common,
             ConsumableEffectCode.RestoreHp,
@@ -44,6 +46,7 @@ public static class ConsumableCatalogueSeed
         new(
             ManaPotionId,
             "Mana potion",
+            "A cold blue tonic. Restores a quarter of your mana.",
             ItemCategory.Potion,
             ItemRarity.Common,
             ConsumableEffectCode.RestoreMana,
@@ -55,6 +58,7 @@ public static class ConsumableCatalogueSeed
         new(
             RegenerationPotionId,
             "Regeneration potion",
+            "A slow green brew. Heals a little of your health each turn for three turns.",
             ItemCategory.Potion,
             ItemRarity.Uncommon,
             ConsumableEffectCode.RegenHp,
@@ -66,6 +70,7 @@ public static class ConsumableCatalogueSeed
         new(
             StrengthVialId,
             "Strength vial",
+            "A fiery amber drop. Raises your attack by a fifth for three turns.",
             ItemCategory.Vial,
             ItemRarity.Uncommon,
             ConsumableEffectCode.BuffAttack,
@@ -77,6 +82,7 @@ public static class ConsumableCatalogueSeed
         new(
             ProtectionVialId,
             "Protection vial",
+            "A thick grey drop. Raises your defense by a fifth for three turns.",
             ItemCategory.Vial,
             ItemRarity.Rare,
             ConsumableEffectCode.BuffDefense,
@@ -100,6 +106,14 @@ public static class ConsumableCatalogueSeed
             .Items.Include(item => item.Rarity)
             .Where(item => ids.Contains(item.Id))
             .ToDictionaryAsync(item => item.Id, cancellationToken);
+        await DataSeeder.FillEmptyDescriptionsAsync(
+            context,
+            Definitions.ToDictionary(
+                definition => definition.Id,
+                definition => definition.Description
+            ),
+            cancellationToken
+        );
         if (items.Count == ids.Length)
         {
             return items.Values.ToList();
@@ -124,6 +138,7 @@ public static class ConsumableCatalogueSeed
             {
                 Id = definition.Id,
                 Name = definition.Name,
+                Description = definition.Description,
                 Category = categories[definition.Category.ToCode()],
                 Rarity = rarities[definition.Rarity.ToString()],
                 Stackable = true,

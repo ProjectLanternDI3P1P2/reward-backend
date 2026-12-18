@@ -19,18 +19,14 @@ public class ExceptionHandlingMiddlewareTests
     {
         // Act
         (HttpContext context, JsonElement problem) = await InvokeAsync(
-            new ItemNotEquippableException("The hero level is too low to equip this item.")
+            new ItemNotEquippableException("Requires level 5")
         );
 
         // Assert
         context.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
         context.Response.ContentType.Should().StartWith("application/problem+json");
         problem.GetProperty("title").GetString().Should().Be("Conflict");
-        problem
-            .GetProperty("detail")
-            .GetString()
-            .Should()
-            .Be("The hero level is too low to equip this item.");
+        problem.GetProperty("detail").GetString().Should().Be("Requires level 5");
     }
 
     [Fact]

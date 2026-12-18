@@ -1,12 +1,16 @@
 using MediatR;
+using Reward.Application.Authorization;
+using Reward.Application.Ports;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
 using Reward.Domain.Repositories;
 
 namespace Reward.Application.Features.InventoryUseCase.GetHeroInventory;
 
-public sealed class GetHeroInventoryQueryHandler(IInventoryRepository repository)
-    : IRequestHandler<GetHeroInventoryQuery, HeroInventory?>
+public sealed class GetHeroInventoryQueryHandler(
+    IInventoryRepository repository,
+    HeroAccessContext heroAccess
+) : IRequestHandler<GetHeroInventoryQuery, HeroInventory?>
 {
     public async Task<HeroInventory?> Handle(
         GetHeroInventoryQuery request,
@@ -30,6 +34,10 @@ public sealed class GetHeroInventoryQueryHandler(IInventoryRepository repository
             StringComparer.OrdinalIgnoreCase
         );
 
+        // Set by HeroOwnershipBehavior on player requests only: internal callers get no reason.
+        HeroProfile? hero =
+            heroAccess.VerifiedHero?.HeroId == request.HeroId ? heroAccess.VerifiedHero : null;
+
         List<InventoryItem> items = [];
         List<InventoryItem> consumables = [];
 
@@ -43,6 +51,8 @@ public sealed class GetHeroInventoryQueryHandler(IInventoryRepository repository
             List<Equipment> heroEquipment = itemInstance
                 .Equipment.Where(equipment => equipment.HeroId == request.HeroId)
                 .ToList();
+            IReadOnlyList<EquipmentSlotName> compatibleSlotNames =
+                category?.GetCompatibleSlotNames() ?? [];
 
             InventoryItem item = new(
                 itemInstance.Id,
@@ -63,7 +73,7 @@ public sealed class GetHeroInventoryQueryHandler(IInventoryRepository repository
                     )
                     .OfType<InventorySlot>()
                     .ToList(),
-                CompatibleSlots = (category?.GetCompatibleSlotNames() ?? [])
+                CompatibleSlots = compatibleSlotNames
                     .Select(name =>
                         slotsByName.TryGetValue(name.ToCode(), out EquipmentSlot? slot)
                             ? ToSlot(slot)
@@ -80,6 +90,22 @@ public sealed class GetHeroInventoryQueryHandler(IInventoryRepository repository
                     ))
                     .OrderBy(stat => stat.Stat, StringComparer.Ordinal)
                     .ToList(),
+                Description = itemInstance.Item.Description,
+                LevelRequired = itemInstance.Item.LevelRequired,
+                Effects = itemInstance
+                    .Item.Effects.OrderBy(effect => effect.EffectCode)
+                    .ThenBy(effect => effect.Id)
+                    .Select(effect => new InventoryItemEffect(
+                        effect.EffectCode.ToCode(),
+                        effect.ValueType.ToCode(),
+                        effect.Value,
+                        effect.DurationTurns
+                    ))
+                    .ToList(),
+                EquipBlockReason =
+                    hero is not null && heroEquipment.Count == 0 && compatibleSlotNames.Count > 0
+                        ? itemInstance.Item.GetEquipBlockReason(hero.Level, hero.ClassTags)
+                        : null,
             };
 
             if (category?.IsConsumable() == true)

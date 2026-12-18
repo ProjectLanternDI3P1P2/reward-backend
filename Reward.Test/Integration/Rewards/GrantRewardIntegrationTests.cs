@@ -171,7 +171,12 @@ public sealed class GrantRewardIntegrationTests(RewardGrantFixture fixture)
         {
             ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
             await sender.Send<ConsumeConsumableResult>(
-                new ConsumeConsumableCommand(catalogue.HeroId, potionInstanceId, "consume-1"),
+                new ConsumeConsumableCommand(
+                    catalogue.HeroId,
+                    potionInstanceId,
+                    "consume-1",
+                    [ConsumableEffectCode.RestoreHp]
+                ),
                 TestContext.Current.CancellationToken
             );
         }
@@ -229,6 +234,9 @@ public sealed class GrantRewardIntegrationTests(RewardGrantFixture fixture)
         };
         Item sword = CreateItem("Iron Sword", weapons, rarity, stackable: false, now);
         Item potion = CreateItem("Health Potion", potions, rarity, stackable: true, now);
+        potion.Effects.Add(
+            new ItemEffect(ConsumableEffectCode.RestoreHp, CombatModifierType.Percent, 25, 0)
+        );
         var source = new RewardSource
         {
             Id = Guid.NewGuid(),

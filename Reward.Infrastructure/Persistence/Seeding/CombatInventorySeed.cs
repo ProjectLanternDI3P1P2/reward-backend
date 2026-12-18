@@ -25,12 +25,27 @@ public static class CombatInventorySeed
         "cb000000-0000-4000-8000-000000000022"
     );
 
+    private const string WeaponDescription =
+        "A blunt practice blade. Light enough for a first fight.";
+    private const string PotionDescription =
+        "A watered-down practice potion. It tastes of nothing and does nothing.";
+
     public static async Task SeedAsync(RewardDbContext context, CancellationToken cancellationToken)
     {
         if (!await context.Inventories.AnyAsync(x => x.HeroId == HeroId, cancellationToken))
         {
             await SeedHeroAsync(context, cancellationToken);
         }
+
+        await DataSeeder.FillEmptyDescriptionsAsync(
+            context,
+            new Dictionary<Guid, string>
+            {
+                [WeaponItemId] = WeaponDescription,
+                [PotionItemId] = PotionDescription,
+            },
+            cancellationToken
+        );
 
         Guid inventoryId = await context
             .Inventories.Where(x => x.HeroId == HeroId)
@@ -108,6 +123,7 @@ public static class CombatInventorySeed
             Category = weaponCategory,
             Rarity = rarity,
             Name = "Training sword",
+            Description = WeaponDescription,
             LevelRequired = 1,
             BaseDamage = 20,
             CreatedAt = now,
@@ -124,6 +140,7 @@ public static class CombatInventorySeed
             Category = potionCategory,
             Rarity = rarity,
             Name = "Training potion",
+            Description = PotionDescription,
             LevelRequired = 1,
             Stackable = true,
             CreatedAt = now,

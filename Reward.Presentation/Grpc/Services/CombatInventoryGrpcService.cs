@@ -5,8 +5,6 @@ using Reward.Application.Features.InventoryUseCase.CaptureCombatInventorySnapsho
 using Reward.Application.Features.InventoryUseCase.ConsumeCombatConsumable;
 using Reward.Contracts.V1;
 using Reward.Domain.Enums;
-using DomainEffectCode = Reward.Domain.Enums.ConsumableEffectCode;
-using EffectCode = Reward.Contracts.V1.ConsumableEffectCode;
 
 namespace Reward.Presentation.Grpc.Services;
 
@@ -14,7 +12,7 @@ namespace Reward.Presentation.Grpc.Services;
 public sealed class CombatInventoryGrpcService(ISender sender)
     : RewardCombatService.RewardCombatServiceBase
 {
-    /// <summary>Captures the first run inventory or reads the existing run state.</summary>
+    /// <summary>Captures the run inventory, up to date with the bag of the hero.</summary>
     public override async Task<CombatInventorySnapshot> GetCombatInventorySnapshot(
         GetCombatInventorySnapshotRequest request,
         ServerCallContext context
@@ -123,28 +121,9 @@ public sealed class CombatInventoryGrpcService(ISender sender)
             Category = view.Category,
             Quantity = view.Quantity,
         };
-        consumable.Effects.AddRange(
-            view.Effects.Select(effect => new ConsumableEffect
-            {
-                EffectCode = ToEffectCode(effect.EffectCode),
-                ValueType = ToModifierType(effect.ValueType),
-                Value = (double)effect.Value,
-                DurationTurns = effect.DurationTurns,
-            })
-        );
+        consumable.Effects.AddRange(view.Effects.Select(ConsumableEffectMapper.ToContract));
         return consumable;
     }
-
-    private static EffectCode ToEffectCode(DomainEffectCode code) =>
-        code switch
-        {
-            DomainEffectCode.RestoreHp => EffectCode.ConsumableEffectRestoreHp,
-            DomainEffectCode.RestoreMana => EffectCode.ConsumableEffectRestoreMana,
-            DomainEffectCode.RegenHp => EffectCode.ConsumableEffectRegenHp,
-            DomainEffectCode.BuffAttack => EffectCode.ConsumableEffectBuffAttack,
-            DomainEffectCode.BuffDefense => EffectCode.ConsumableEffectBuffDefense,
-            _ => throw new ArgumentOutOfRangeException(nameof(code), code, null),
-        };
 
     private static WeaponModifier ToModifier(CombatModifierView modifier) =>
         new()
@@ -156,16 +135,8 @@ public sealed class CombatInventoryGrpcService(ISender sender)
                 CombatModifierStat.Speed => ModifierStat.Speed,
                 _ => throw new ArgumentOutOfRangeException(nameof(modifier)),
             },
-            Type = ToModifierType(modifier.Type),
+            Type = ConsumableEffectMapper.ToContract(modifier.Type),
             Value = (double)modifier.Value,
-        };
-
-    private static ModifierType ToModifierType(CombatModifierType type) =>
-        type switch
-        {
-            CombatModifierType.Flat => ModifierType.Flat,
-            CombatModifierType.Percent => ModifierType.Percent,
-            _ => throw new ArgumentOutOfRangeException(nameof(type)),
         };
 
     private static Guid ParseGuid(string value, string field) =>

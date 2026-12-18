@@ -4,10 +4,35 @@ package reward.v1;
 
 option csharp_namespace = "Reward.Contracts.V1";
 
-// Version 1 of the synchronous, service-to-service inventory read contract.
+import "reward_combat_v1.proto";
+
+// Version 1 of the synchronous, service-to-service inventory contract.
 service RewardInventoryService {
   rpc GetHeroInventory (GetHeroInventoryRequest) returns (HeroInventoryReply);
   rpc GetActiveEquipment (GetActiveEquipmentRequest) returns (ActiveEquipmentReply);
+  // Called by Dungeon when a hero drinks a potion during a run, out of a fight. In a fight,
+  // Combat calls RewardCombatService.ConsumeCombatConsumable instead.
+  rpc UseRunConsumable (UseRunConsumableRequest) returns (UseRunConsumableReply);
+}
+
+message UseRunConsumableRequest {
+  string hero_id = 1;
+  string item_instance_id = 2;
+  // Globally unique operation key. Retry the same request with the same key.
+  string idempotency_key = 3;
+  // The effects that would change something for the hero now. An item with none of them is
+  // refused with FAILED_PRECONDITION and is not consumed. Ignored on a replay.
+  repeated ConsumableEffectCode useful_effects = 4;
+}
+
+message UseRunConsumableReply {
+  string item_instance_id = 1;
+  // The quantity immediately after the original use, even on a later retry.
+  int32 remaining_quantity = 2;
+  // Every effect of the item, useful or not. The caller applies them.
+  repeated ConsumableEffect effects = 3;
+  // True when the same key had already consumed the item: nothing more was taken.
+  bool already_used = 4;
 }
 
 message GetHeroInventoryRequest {

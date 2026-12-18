@@ -1,6 +1,8 @@
 using FluentAssertions;
 using Moq;
+using Reward.Application.Authorization;
 using Reward.Application.Features.InventoryUseCase.GetHeroInventory;
+using Reward.Application.Ports;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
 using Reward.Domain.Repositories;
@@ -45,7 +47,7 @@ public sealed class GetHeroInventoryQueryHandlerTests
         repository
             .Setup(repository => repository.GetByHeroIdAsync(heroId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(inventory);
-        var handler = new GetHeroInventoryQueryHandler(repository.Object);
+        var handler = new GetHeroInventoryQueryHandler(repository.Object, new HeroAccessContext());
 
         // Act
         HeroInventory? result = await handler.Handle(
@@ -151,7 +153,7 @@ public sealed class GetHeroInventoryQueryHandlerTests
                 )
             )
             .ReturnsAsync([rightHand, leftHand, jewelry1, jewelry2]);
-        var handler = new GetHeroInventoryQueryHandler(repository.Object);
+        var handler = new GetHeroInventoryQueryHandler(repository.Object, new HeroAccessContext());
 
         // Act
         HeroInventory? result = await handler.Handle(
@@ -220,7 +222,7 @@ public sealed class GetHeroInventoryQueryHandlerTests
         repository
             .Setup(repository => repository.GetByHeroIdAsync(heroId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Inventory { HeroId = heroId, ItemInstances = [sword] });
-        var handler = new GetHeroInventoryQueryHandler(repository.Object);
+        var handler = new GetHeroInventoryQueryHandler(repository.Object, new HeroAccessContext());
 
         // Act
         HeroInventory? result = await handler.Handle(
@@ -240,6 +242,140 @@ public sealed class GetHeroInventoryQueryHandlerTests
     }
 
     [Fact]
+    public async Task Handle_VerifiedHero_ExposesItemSheetsAndWhyTheHeroCannotEquip()
+    {
+        // Arrange a level 3 warrior.
+        Guid heroId = Guid.NewGuid();
+        ItemInstance heavyAxe = CreateItemInstance(
+            Guid.NewGuid(),
+            "WEAPON",
+            "Heavy axe",
+            "Rare",
+            ItemInstanceStatus.Available,
+            1
+        );
+        heavyAxe.Item.Description = "A heavy axe.";
+        heavyAxe.Item.LevelRequired = 5;
+        ItemInstance staff = CreateItemInstance(
+            Guid.NewGuid(),
+            "WEAPON",
+            "Staff",
+            "Common",
+            ItemInstanceStatus.Available,
+            1
+        );
+        staff.Item.ClassTags = [new ItemClassTag { ClassTag = new ClassTag { Label = "MAGE" } }];
+        // Too high as well: the class is the reason that levelling up will not lift.
+        staff.Item.LevelRequired = 8;
+        ItemInstance sword = CreateItemInstance(
+            Guid.NewGuid(),
+            "SWORD",
+            "Sword",
+            "Common",
+            ItemInstanceStatus.Available,
+            1
+        );
+        sword.Item.LevelRequired = 2;
+        sword.Item.ClassTags = [new ItemClassTag { ClassTag = new ClassTag { Label = "WARRIOR" } }];
+        ItemInstance equippedArmor = CreateItemInstance(
+            Guid.NewGuid(),
+            "ARMOR",
+            "Old armor",
+            "Common",
+            ItemInstanceStatus.Equipped,
+            1,
+            heroId
+        );
+        equippedArmor.Item.LevelRequired = 9;
+        ItemInstance potion = CreateItemInstance(
+            Guid.NewGuid(),
+            "POTION",
+            "Health potion",
+            "Common",
+            ItemInstanceStatus.Available,
+            2
+        );
+        potion.Item.LevelRequired = 9;
+        potion.Item.Effects =
+        [
+            new ItemEffect(ConsumableEffectCode.RestoreHp, CombatModifierType.Percent, 25, 0),
+        ];
+        var repository = new Mock<IInventoryRepository>();
+        repository
+            .Setup(repository => repository.GetByHeroIdAsync(heroId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+                new Inventory
+                {
+                    HeroId = heroId,
+                    ItemInstances = [heavyAxe, staff, sword, equippedArmor, potion],
+                }
+            );
+        var heroAccess = new HeroAccessContext
+        {
+            VerifiedHero = new HeroProfile(
+                heroId,
+                3,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "WARRIOR" }
+            ),
+        };
+        var handler = new GetHeroInventoryQueryHandler(repository.Object, heroAccess);
+
+        // Act
+        HeroInventory? result = await handler.Handle(
+            new GetHeroInventoryQuery(heroId),
+            TestContext.Current.CancellationToken
+        );
+
+        // Assert
+        Dictionary<string, InventoryItem> items = result!.Items.ToDictionary(item => item.Name);
+        items["Heavy axe"].Description.Should().Be("A heavy axe.");
+        items["Heavy axe"].LevelRequired.Should().Be(5);
+        items["Heavy axe"].EquipBlockReason.Should().Be("Requires level 5");
+        items["Staff"].EquipBlockReason.Should().Be("Not for your class");
+        items["Sword"].EquipBlockReason.Should().BeNull();
+        items["Old armor"].EquipBlockReason.Should().BeNull("it is already equipped");
+        items.Values.Should().OnlyContain(item => item.Effects.Count == 0);
+
+        InventoryItem healthPotion = result.Consumables.Should().ContainSingle().Subject;
+        healthPotion.EquipBlockReason.Should().BeNull();
+        healthPotion
+            .Effects.Should()
+            .Equal(new InventoryItemEffect("RESTORE_HP", "PERCENT", 25, 0));
+    }
+
+    [Fact]
+    public async Task Handle_NoVerifiedHero_GivesNoEquipBlockReason()
+    {
+        // Arrange an internal call: no player, so no verified hero.
+        Guid heroId = Guid.NewGuid();
+        ItemInstance heavyAxe = CreateItemInstance(
+            Guid.NewGuid(),
+            "WEAPON",
+            "Heavy axe",
+            "Rare",
+            ItemInstanceStatus.Available,
+            1
+        );
+        heavyAxe.Item.LevelRequired = 50;
+        var repository = new Mock<IInventoryRepository>();
+        repository
+            .Setup(repository => repository.GetByHeroIdAsync(heroId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Inventory { HeroId = heroId, ItemInstances = [heavyAxe] });
+        var handler = new GetHeroInventoryQueryHandler(repository.Object, new HeroAccessContext());
+
+        // Act
+        HeroInventory? result = await handler.Handle(
+            new GetHeroInventoryQuery(heroId),
+            TestContext.Current.CancellationToken
+        );
+
+        // Assert
+        InventoryItem item = result!.Items.Should().ContainSingle().Subject;
+        item.LevelRequired.Should().Be(50);
+        item.EquipBlockReason.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Handle_InventoryDoesNotExist_ReturnsNull()
     {
         // Arrange
@@ -248,7 +384,7 @@ public sealed class GetHeroInventoryQueryHandlerTests
         repository
             .Setup(repository => repository.GetByHeroIdAsync(heroId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Inventory?)null);
-        var handler = new GetHeroInventoryQueryHandler(repository.Object);
+        var handler = new GetHeroInventoryQueryHandler(repository.Object, new HeroAccessContext());
 
         // Act
         HeroInventory? result = await handler.Handle(

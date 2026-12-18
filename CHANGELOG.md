@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.9.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.8.0...v1.9.0) (2026-12-18)
+
+
+### Added
+
+* **reward:** use the current bag in each fight and let a run drink potions for good ([f184202](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/f184202a3192d10f1dff6ef087704152c7f323d5))
+* **reward:** use the current bag in each fight and let a run drink potions for good ([c8be1d9](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/c8be1d92b2912a68195fee27f6fe955c66157dfa))
+
+## [1.8.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.7.0...v1.8.0) (2026-12-18)
+
+
+### Added
+
+* **reward:** describe each item and tell why a hero cannot equip it ([089fd80](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/089fd80c069ce44030b5f265a0b04cb002e12894))
+* **reward:** describe each item and tell why a hero cannot equip it ([39e4a75](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/39e4a75d00ee7d643a0f1170e7895dae061a6f41))
+
+
+### Fixed
+
+* **reward:** drop the consumables without effect from the loot ([860cf68](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/860cf68a7d824eaaf300b584a7f3459b0321e39f))
+
 ## [1.7.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.6.0...v1.7.0) (2026-12-16)
 
 
