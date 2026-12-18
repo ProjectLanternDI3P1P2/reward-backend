@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v8.0.0...contracts-v9.0.0) (2026-12-18)
+
+
+### Added
+
+* **reward:** use the current bag in each fight and let a run drink potions for good ([f184202](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/f184202a3192d10f1dff6ef087704152c7f323d5))
+* **reward:** use the current bag in each fight and let a run drink potions for good ([c8be1d9](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/c8be1d92b2912a68195fee27f6fe955c66157dfa))
+
 ## [8.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v7.0.0...contracts-v8.0.0) (2026-12-16)
 
 
