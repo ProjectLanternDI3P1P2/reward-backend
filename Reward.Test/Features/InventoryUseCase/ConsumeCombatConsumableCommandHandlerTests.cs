@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Moq;
 using Reward.Application.Features.InventoryUseCase.ConsumeCombatConsumable;
+using Reward.Application.Messaging;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
 using Reward.Domain.Exceptions;
@@ -31,15 +32,10 @@ public sealed class ConsumeCombatConsumableCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WithItemAcquiredInRun_PersistsUseWithoutPermanentInstance()
+    public async Task Handle_LastUnit_TakesItFromTheRunAndRemovesTheBagInstance()
     {
-        var potion = new RunItemState
-        {
-            Id = Guid.NewGuid(),
-            Item = new Item { Category = new Category { Label = ItemCategory.Potion.ToCode() } },
-            Quantity = 1,
-            State = ItemInstanceStatus.Available.ToCode(),
-        };
+        ItemInstance instance = NewPotionInstance();
+        RunItemState potion = RunItemOf(instance);
         var request = new ConsumeCombatConsumableCommand(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -53,8 +49,10 @@ public sealed class ConsumeCombatConsumableCommandHandlerTests
             ItemStates = [potion],
         };
         var repository = RepositoryWithSession(request, session);
+        var inventoryRepository = RepositoryWithBag(request.HeroId, instance);
         var handler = new ConsumeCombatConsumableCommandHandler(
             repository.Object,
+            inventoryRepository.Object,
             Mock.Of<IClock>()
         );
 
@@ -74,10 +72,79 @@ public sealed class ConsumeCombatConsumableCommandHandlerTests
                 ),
             Times.Once
         );
+        inventoryRepository.Verify(repo => repo.RemoveItemInstance(instance), Times.Once);
+        inventoryRepository.Verify(
+            repo =>
+                repo.AddOutboxMessage(
+                    It.Is<OutboxMessage>(message =>
+                        message.Type == InventoryOutboxMessages.ItemConsumedEventType
+                        && message.CausationId == request.IdempotencyKey
+                    )
+                ),
+            Times.Once
+        );
 
         Func<Task> consumeAgain = () =>
             handler.Handle(request with { IdempotencyKey = "second" }, CancellationToken);
         await consumeAgain.Should().ThrowAsync<ItemNotConsumableException>();
+    }
+
+    [Fact]
+    public async Task Handle_InstanceReservedSinceTheFightStarted_RefusesTheUse()
+    {
+        ItemInstance instance = NewPotionInstance();
+        RunItemState potion = RunItemOf(instance);
+        instance.Status = ItemInstanceStatus.Reserved;
+
+        await AssertRefusedAsync<ItemUnavailableException>(potion, instance);
+
+        instance.Quantity.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Handle_InstanceGoneSinceTheFightStarted_RefusesTheUse() =>
+        await AssertRefusedAsync<KeyNotFoundException>(RunItemOf(NewPotionInstance()));
+
+    private static async Task AssertRefusedAsync<TException>(
+        RunItemState potion,
+        params ItemInstance[] bag
+    )
+        where TException : Exception
+    {
+        var request = new ConsumeCombatConsumableCommand(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            potion.Id,
+            "refused"
+        );
+        var repository = RepositoryWithSession(
+            request,
+            new RunInventorySession
+            {
+                Id = Guid.NewGuid(),
+                Status = RunInventorySessionStatus.Active,
+                ItemStates = [potion],
+            }
+        );
+        var inventoryRepository = RepositoryWithBag(request.HeroId, bag);
+        var handler = new ConsumeCombatConsumableCommandHandler(
+            repository.Object,
+            inventoryRepository.Object,
+            Mock.Of<IClock>()
+        );
+
+        Func<Task> consume = () => handler.Handle(request, CancellationToken);
+
+        await consume.Should().ThrowAsync<TException>();
+        repository.Verify(repo => repo.AddUse(It.IsAny<RunConsumableUse>()), Times.Never);
+        inventoryRepository.Verify(
+            repo => repo.RemoveItemInstance(It.IsAny<ItemInstance>()),
+            Times.Never
+        );
+        inventoryRepository.Verify(
+            repo => repo.AddOutboxMessage(It.IsAny<OutboxMessage>()),
+            Times.Never
+        );
     }
 
     [Fact]
@@ -108,6 +175,7 @@ public sealed class ConsumeCombatConsumableCommandHandlerTests
             );
         var handler = new ConsumeCombatConsumableCommandHandler(
             repository.Object,
+            Mock.Of<IInventoryRepository>(),
             Mock.Of<IClock>()
         );
 
@@ -146,6 +214,7 @@ public sealed class ConsumeCombatConsumableCommandHandlerTests
         var repository = RepositoryWithSession(request, session);
         var handler = new ConsumeCombatConsumableCommandHandler(
             repository.Object,
+            Mock.Of<IInventoryRepository>(),
             Mock.Of<IClock>()
         );
 
@@ -173,6 +242,7 @@ public sealed class ConsumeCombatConsumableCommandHandlerTests
         var repository = RepositoryWithSession(request, session);
         var handler = new ConsumeCombatConsumableCommandHandler(
             repository.Object,
+            Mock.Of<IInventoryRepository>(),
             Mock.Of<IClock>()
         );
 
@@ -197,4 +267,35 @@ public sealed class ConsumeCombatConsumableCommandHandlerTests
             .ReturnsAsync(session);
         return repository;
     }
+
+    private static Mock<IInventoryRepository> RepositoryWithBag(
+        Guid heroId,
+        params ItemInstance[] bag
+    )
+    {
+        var repository = new Mock<IInventoryRepository>();
+        repository
+            .Setup(repo => repo.GetByHeroIdForUpdateAsync(heroId, CancellationToken))
+            .ReturnsAsync(new Inventory { HeroId = heroId, ItemInstances = bag.ToList() });
+        return repository;
+    }
+
+    private static ItemInstance NewPotionInstance() =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            Item = new Item { Category = new Category { Label = ItemCategory.Potion.ToCode() } },
+            Quantity = 1,
+            Status = ItemInstanceStatus.Available,
+        };
+
+    private static RunItemState RunItemOf(ItemInstance instance) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            Item = instance.Item,
+            ItemInstanceId = instance.Id,
+            Quantity = instance.Quantity,
+            State = instance.Status.ToCode(),
+        };
 }

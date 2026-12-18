@@ -39,16 +39,24 @@ public sealed class CaptureCombatInventorySnapshotCommandHandler(
                     request.RunId
                 );
             }
+        }
+        else
+        {
+            session.EnsureActive();
+        }
 
-            Inventory inventory = await repository.LoadInventoryAsync(
-                inventoryId,
-                cancellationToken
-            );
+        Inventory inventory = await repository.LoadInventoryAsync(inventoryId, cancellationToken);
+        if (session is null)
+        {
             session = RunInventorySession.StartCombat(inventory, request.RunId, now);
             repository.AddSession(session);
         }
+        else
+        {
+            // Asked once per fight: loot, equipment and potions used since the last one count.
+            session.Refresh(inventory, now);
+        }
 
-        session.EnsureActive();
         return CombatInventoryView.From(
             request.HeroId,
             request.RunId,

@@ -52,8 +52,8 @@ public sealed class RewardKpiTests
         using var actions = Collect<long>("reward.inventory.actions");
 
         await RunInventory(
-            new ConsumeConsumableCommand(Guid.NewGuid(), Guid.NewGuid(), "use-1"),
-            () => new ConsumeConsumableResult(Guid.NewGuid(), 2, AlreadyConsumed: true)
+            new ConsumeConsumableCommand(Guid.NewGuid(), Guid.NewGuid(), "use-1", []),
+            () => new ConsumeConsumableResult(Guid.NewGuid(), 2, AlreadyConsumed: true, [])
         );
 
         actions.GetMeasurementSnapshot().Single().Tags["outcome"].Should().Be("replayed");

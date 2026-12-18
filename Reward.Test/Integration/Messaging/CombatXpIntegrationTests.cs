@@ -187,6 +187,7 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
             var tooLarge = CombatFixture.Victory();
             tooLarge.DungeonLevel = int.MaxValue;
             var fresh = CombatFixture.Victory();
+            fresh.PartySize = 2;
             foreach (var combat in new[] { first, loss, malformed, tooLarge, fresh })
             {
                 await channel.BasicPublishAsync(
@@ -203,7 +204,7 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
             var events = await ReadEventsAsync(channel, outgoing.QueueName, token);
             events[0].ToByteArray().Should().Equal(pending!.Payload);
             events[1].Combat.ToByteArray().Should().Equal(fresh.ToByteArray());
-            events[1].Amount.Should().BeInRange(417, 626);
+            events[1].Amount.Should().BeInRange(354, 532);
             while ((await GetRollsAsync()).Any(x => x.PublishedAtUtc is null))
             {
                 await Task.Delay(50, token);

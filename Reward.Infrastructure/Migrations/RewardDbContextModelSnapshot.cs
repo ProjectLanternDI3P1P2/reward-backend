@@ -206,6 +206,10 @@ namespace Reward.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("idempotency_key");
 
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
                     b.Property<Guid?>("ItemInstanceId")
                         .HasColumnType("uuid")
                         .HasColumnName("item_instance_id");
@@ -218,6 +222,8 @@ namespace Reward.Infrastructure.Migrations
 
                     b.HasIndex("IdempotencyKey")
                         .IsUnique();
+
+                    b.HasIndex("ItemId");
 
                     b.HasIndex("ItemInstanceId");
 
@@ -1285,7 +1291,6 @@ namespace Reward.Infrastructure.Migrations
             modelBuilder.Entity("Reward.Domain.Entities.RunEquipmentState", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -1364,7 +1369,6 @@ namespace Reward.Infrastructure.Migrations
             modelBuilder.Entity("Reward.Domain.Entities.RunItemState", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -1628,10 +1632,17 @@ namespace Reward.Infrastructure.Migrations
 
             modelBuilder.Entity("Reward.Domain.Entities.ConsumableUse", b =>
                 {
+                    b.HasOne("Reward.Domain.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Reward.Domain.Entities.ItemInstance", "ItemInstance")
                         .WithMany()
                         .HasForeignKey("ItemInstanceId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Item");
 
                     b.Navigation("ItemInstance");
                 });

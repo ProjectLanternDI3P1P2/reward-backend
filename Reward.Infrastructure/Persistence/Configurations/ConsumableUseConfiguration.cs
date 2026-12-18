@@ -17,6 +17,7 @@ public sealed class ConsumableUseConfiguration : IEntityTypeConfiguration<Consum
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.HeroId).HasColumnName("hero_id");
         builder.Property(x => x.ItemInstanceId).HasColumnName("item_instance_id");
+        builder.Property(x => x.ItemId).HasColumnName("item_id");
         builder.Property(x => x.IdempotencyKey).HasColumnName("idempotency_key");
         builder.Property(x => x.RemainingQuantity).HasColumnName("remaining_quantity");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
@@ -25,6 +26,11 @@ public sealed class ConsumableUseConfiguration : IEntityTypeConfiguration<Consum
             .HasOne(x => x.ItemInstance)
             .WithMany()
             .HasForeignKey(x => x.ItemInstanceId)
+            .OnDelete(DeleteBehavior.SetNull);
+        builder
+            .HasOne(x => x.Item)
+            .WithMany()
+            .HasForeignKey(x => x.ItemId)
             .OnDelete(DeleteBehavior.SetNull);
     }
 }

@@ -16,4 +16,16 @@ public static class ItemRarityExtensions
             ItemRarity.Legendary => 5,
             _ => throw new ArgumentOutOfRangeException(nameof(rarity), rarity, null),
         };
+
+    /// <summary>The hero level that equipment of this rarity found in loot requires.</summary>
+    public static int ToLevelRequired(this ItemRarity rarity) =>
+        rarity switch
+        {
+            ItemRarity.Common => 1,
+            ItemRarity.Uncommon => 2,
+            ItemRarity.Rare => 4,
+            ItemRarity.Epic => 6,
+            ItemRarity.Legendary => 8,
+            _ => throw new ArgumentOutOfRangeException(nameof(rarity), rarity, null),
+        };
 }

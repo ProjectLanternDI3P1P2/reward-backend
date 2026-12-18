@@ -8,6 +8,7 @@ namespace Reward.Application.Features.InventoryUseCase.ConsumeCombatConsumable;
 
 public sealed class ConsumeCombatConsumableCommandHandler(
     ICombatInventoryRepository repository,
+    IInventoryRepository inventoryRepository,
     IClock clock
 ) : IRequestHandler<ConsumeCombatConsumableCommand, ConsumeCombatConsumableResult>
 {
@@ -52,6 +53,23 @@ public sealed class ConsumeCombatConsumableCommandHandler(
             ?? throw new RunItemNotInSessionException(request.RunItemId, session.Id);
         DateTimeOffset now = clock.UtcNow;
         item.Consume(now);
+
+        // The run item is a copy: the unit drunk in the fight also leaves the bag for good.
+        Inventory inventory = await inventoryRepository.GetByHeroIdForUpdateAsync(
+            request.HeroId,
+            cancellationToken
+        )
+            ?? throw new KeyNotFoundException(
+                $"Inventory for hero '{request.HeroId}' was not found."
+            );
+        BagConsumption.TakeUnit(
+            inventoryRepository,
+            request.HeroId,
+            BagConsumption.GetConsumable(inventory, item.ItemInstanceId),
+            request.IdempotencyKey,
+            now
+        );
+
         session.UpdatedAt = now;
         repository.AddUse(
             new RunConsumableUse
