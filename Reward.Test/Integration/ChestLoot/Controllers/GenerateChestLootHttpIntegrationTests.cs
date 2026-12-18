@@ -285,6 +285,11 @@ public sealed class GenerateChestLootHttpIntegrationTests(ChestLootGrpcFixture f
                 TestContext.Current.CancellationToken
             );
             inventory.PotionCapacity = 1;
+            // Reserved, so that the loot cannot join the stack of the same potion.
+            ItemInstance held = await context.ItemInstances.SingleAsync(
+                TestContext.Current.CancellationToken
+            );
+            held.Status = ItemInstanceStatus.Reserved;
             await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 

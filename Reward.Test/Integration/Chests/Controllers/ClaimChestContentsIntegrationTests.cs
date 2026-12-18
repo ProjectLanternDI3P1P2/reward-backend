@@ -438,7 +438,8 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
                     Id = Guid.NewGuid(),
                     Item = item,
                     Inventory = inventory,
-                    Status = ItemInstanceStatus.Available,
+                    // Reserved: it takes a slot and the loot cannot join it.
+                    Status = ItemInstanceStatus.Reserved,
                     Quantity = 1,
                     CreatedAt = now,
                     UpdatedAt = now,

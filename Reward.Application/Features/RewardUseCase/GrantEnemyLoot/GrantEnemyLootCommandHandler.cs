@@ -193,13 +193,17 @@ public sealed class GrantEnemyLootCommandHandler(
         };
         foreach (SelectedLootItem selected in loot)
         {
-            ItemInstance itemInstance = reward.CreditItem(
-                inventory,
-                selected.Item,
-                selected.Quantity,
-                now
-            );
-            inventoryRepository.AddItemInstance(itemInstance);
+            foreach (
+                ItemInstance stack in reward.CreditItem(
+                    inventory,
+                    selected.Item,
+                    selected.Quantity,
+                    now
+                )
+            )
+            {
+                inventoryRepository.AddItemInstance(stack);
+            }
         }
 
         // The reward and its items are committed in the same transaction, so a persisted
@@ -243,7 +247,18 @@ public sealed class GrantEnemyLootCommandHandler(
             HeroId = inventory.HeroId,
             ItemCapacity = inventory.ItemCapacity,
             PotionCapacity = inventory.PotionCapacity,
-            ItemInstances = inventory.ItemInstances.ToList(),
+            // The stacks are copied too: crediting loot raises the quantity of a held stack.
+            ItemInstances = inventory
+                .ItemInstances.Select(held => new ItemInstance
+                {
+                    Id = held.Id,
+                    ItemId = held.ItemId,
+                    Item = held.Item,
+                    Status = held.Status,
+                    Quantity = held.Quantity,
+                    CreatedAt = held.CreatedAt,
+                })
+                .ToList(),
         };
         var dryRunReward = new RewardEntity { Id = Guid.NewGuid() };
 
