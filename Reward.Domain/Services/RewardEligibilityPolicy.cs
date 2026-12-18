@@ -5,8 +5,9 @@ namespace Reward.Domain.Services;
 
 /// <summary>
 /// Decides which players of a completed group activity may receive its rewards.
-/// Only registered participants qualify. Dying or disconnecting keeps a player
-/// part of the activity; leaving voluntarily forfeits the rewards.
+/// Only registered participants qualify. Disconnecting keeps a player part of the activity;
+/// a hero knocked out is a ghost (ADR-GLOB-015) and leaving voluntarily forfeits the rewards:
+/// neither shares in what the others win after it.
 /// </summary>
 public static class RewardEligibilityPolicy
 {
@@ -31,10 +32,7 @@ public static class RewardEligibilityPolicy
 
     // Statuses are listed explicitly so that a future status is not eligible by default.
     private static bool IsEligible(ParticipationStatus status) =>
-        status
-            is ParticipationStatus.Active
-                or ParticipationStatus.Dead
-                or ParticipationStatus.Disconnected;
+        status is ParticipationStatus.Active or ParticipationStatus.Disconnected;
 
     private static void EnsureEachPlayerIsRegisteredOnce(
         IReadOnlyCollection<ActivityParticipant> participants
