@@ -25,6 +25,13 @@ public sealed class InventoryRepository(RewardDbContext dbContext) : IInventoryR
                     .ThenInclude(item => item.Modifiers)
                         .ThenInclude(itemModifier => itemModifier.Modifier)
             .Include(inventory => inventory.ItemInstances)
+                .ThenInclude(itemInstance => itemInstance.Item)
+                    .ThenInclude(item => item.ClassTags)
+                        .ThenInclude(itemClassTag => itemClassTag.ClassTag)
+            .Include(inventory => inventory.ItemInstances)
+                .ThenInclude(itemInstance => itemInstance.Item)
+                    .ThenInclude(item => item.Effects)
+            .Include(inventory => inventory.ItemInstances)
                 .ThenInclude(itemInstance => itemInstance.Equipment)
             .SingleOrDefaultAsync(inventory => inventory.HeroId == heroId, cancellationToken);
 
