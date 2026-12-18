@@ -85,6 +85,31 @@ public sealed class GrantRewardIntegrationTests(RewardGrantFixture fixture)
     }
 
     [Fact]
+    public async Task Grant_PotionAlreadyHeld_JoinsItsStackOnceWhileTheSwordTakesASlot()
+    {
+        // Arrange
+        SeededCatalogue catalogue = await SeedAsync(Guid.NewGuid());
+        GrantRewardCommand command = CreateCommand(catalogue.HeroId, catalogue);
+        await SendAsync(command);
+        GrantRewardCommand next = command with { CauseId = Guid.NewGuid() };
+
+        // Act
+        GrantRewardResult result = await SendAsync(next);
+        GrantRewardResult replay = await SendAsync(next);
+
+        // Assert
+        (await GetInventoryStateAsync(catalogue.HeroId))
+            .Should()
+            .BeEquivalentTo([
+                (catalogue.SwordId, 1),
+                (catalogue.SwordId, 1),
+                (catalogue.PotionId, 6),
+            ]);
+        result.Items.Sum(item => item.Quantity).Should().Be(4);
+        replay.AlreadyGranted.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Grant_SameCauseForAnotherHero_IsGrantedToEachHero()
     {
         // Arrange
@@ -202,8 +227,8 @@ public sealed class GrantRewardIntegrationTests(RewardGrantFixture fixture)
             CreatedAt = now,
             UpdatedAt = now,
         };
-        Item sword = CreateItem("Iron Sword", weapons, rarity, now);
-        Item potion = CreateItem("Health Potion", potions, rarity, now);
+        Item sword = CreateItem("Iron Sword", weapons, rarity, stackable: false, now);
+        Item potion = CreateItem("Health Potion", potions, rarity, stackable: true, now);
         var source = new RewardSource
         {
             Id = Guid.NewGuid(),
@@ -248,6 +273,7 @@ public sealed class GrantRewardIntegrationTests(RewardGrantFixture fixture)
         string name,
         Category category,
         Rarity rarity,
+        bool stackable,
         DateTimeOffset now
     ) =>
         new()
@@ -258,7 +284,7 @@ public sealed class GrantRewardIntegrationTests(RewardGrantFixture fixture)
             Name = name,
             Description = name,
             LevelRequired = 1,
-            Stackable = true,
+            Stackable = stackable,
             CreatedAt = now,
             UpdatedAt = now,
         };

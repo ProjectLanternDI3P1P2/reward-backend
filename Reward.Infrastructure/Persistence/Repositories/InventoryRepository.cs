@@ -96,8 +96,14 @@ public sealed class InventoryRepository(RewardDbContext dbContext) : IInventoryR
 
     public void AddInventory(Inventory inventory) => dbContext.Inventories.Add(inventory);
 
-    public void AddItemInstance(ItemInstance itemInstance) =>
-        dbContext.ItemInstances.Add(itemInstance);
+    public void AddItemInstance(ItemInstance itemInstance)
+    {
+        // Adding a stack loaded with the bag would insert it a second time.
+        if (dbContext.Entry(itemInstance).State == EntityState.Detached)
+        {
+            dbContext.ItemInstances.Add(itemInstance);
+        }
+    }
 
     public void AddConsumableUse(ConsumableUse consumableUse) =>
         dbContext.ConsumableUses.Add(consumableUse);

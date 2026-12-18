@@ -243,7 +243,17 @@ public sealed class GrantEnemyLootCommandHandler(
             HeroId = inventory.HeroId,
             ItemCapacity = inventory.ItemCapacity,
             PotionCapacity = inventory.PotionCapacity,
-            ItemInstances = inventory.ItemInstances.ToList(),
+            // The stacks are copied too: crediting loot raises the quantity of a held stack.
+            ItemInstances = inventory
+                .ItemInstances.Select(held => new ItemInstance
+                {
+                    Id = held.Id,
+                    ItemId = held.ItemId,
+                    Item = held.Item,
+                    Status = held.Status,
+                    Quantity = held.Quantity,
+                })
+                .ToList(),
         };
         var dryRunReward = new RewardEntity { Id = Guid.NewGuid() };
 
