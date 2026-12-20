@@ -29,8 +29,9 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
         results.Select(x => x!.MessageId).Distinct().Should().ContainSingle();
         var original = results[0]!;
         original.PublishedAtUtc.Should().BeNull();
-        original.Amount.Should().BeInRange(417, 626);
-        original.FormulaVersion.Should().Be(1);
+        // The fixture's run has two heroes: the draw of 417..626 loses 15 %, rounded down.
+        original.Amount.Should().BeInRange(354, 532);
+        original.FormulaVersion.Should().Be(2);
 
         // A producer replay under a different delivery identity cannot change the first decision.
         var replay = CombatFixture.Victory();
@@ -43,7 +44,53 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
         output.Amount.Should().Be(original.Amount);
         output.FormulaVersion.Should().Be(original.FormulaVersion);
         output.MessageId.Should().Be(original.MessageId.ToString());
-        output.Combat.ToByteArray().Should().Equal(victory.ToByteArray());
+        // Everything the fight said is kept as it came; the event only adds the size of the party.
+        output.Combat.PartySize.Should().Be(2);
+        var original2 = output.Combat.Clone();
+        original2.PartySize = 0;
+        original2.ToByteArray().Should().Equal(victory.ToByteArray());
+    }
+
+    [Fact]
+    public async Task ASoloRun_KeepsTheWholeDraw()
+    {
+        var solo = CombatFixture.Victory();
+        solo.Participants.RemoveAt(1);
+
+        var roll = await RecordAsync(solo);
+
+        roll!.Amount.Should().BeInRange(417, 626);
+        roll.FormulaVersion.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task AGroupRunWithOneHeroLeft_StillPaysTheMalus()
+    {
+        var combat = CombatFixture.Victory();
+        combat.PartySize = 3;
+        combat.Participants.RemoveAt(1);
+
+        var roll = await RecordAsync(combat);
+
+        roll!.Amount.Should().BeInRange(354, 532);
+        CombatXp.Parser.ParseFrom(roll.Payload).Combat.PartySize.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task AHeroKnockedOutEarnsNothing()
+    {
+        var combat = CombatFixture.Victory();
+        combat.Participants[0].KnockedOut = true;
+        string fallen = combat.Participants[0].HeroId;
+
+        var roll = await RecordAsync(combat);
+
+        CombatXp
+            .Parser.ParseFrom(roll!.Payload)
+            .Combat.Participants.Select(hero => hero.HeroId)
+            .Should()
+            .NotContain(fallen)
+            .And.HaveCount(1);
     }
 
     [Fact]
@@ -140,6 +187,7 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
             var tooLarge = CombatFixture.Victory();
             tooLarge.DungeonLevel = int.MaxValue;
             var fresh = CombatFixture.Victory();
+            fresh.PartySize = 2;
             foreach (var combat in new[] { first, loss, malformed, tooLarge, fresh })
             {
                 await channel.BasicPublishAsync(
@@ -156,7 +204,7 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
             var events = await ReadEventsAsync(channel, outgoing.QueueName, token);
             events[0].ToByteArray().Should().Equal(pending!.Payload);
             events[1].Combat.ToByteArray().Should().Equal(fresh.ToByteArray());
-            events[1].Amount.Should().BeInRange(417, 626);
+            events[1].Amount.Should().BeInRange(354, 532);
             while ((await GetRollsAsync()).Any(x => x.PublishedAtUtc is null))
             {
                 await Task.Delay(50, token);

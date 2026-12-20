@@ -1,0 +1,42 @@
+# Récompenses d'un groupe (ADR-GLOB-015)
+
+Un run se joue de 1 à 4 héros. Ces règles ne changent rien pour un run solo.
+
+## Qui est éligible
+
+Un héros est éligible à ce que son groupe gagne s'il est `Active` ou `Disconnected`. Un héros
+**tombé** (`Dead`, un fantôme dans le donjon) et un héros parti (`Left`) ne partagent rien de ce qui
+suit leur chute. `RewardEligibilityPolicy` est la seule source de cette règle : le butin de boss
+unique (`AwardUniqueGroupReward`), le butin d'ennemi et l'XP passent par elle ou par le même état.
+
+## Expérience
+
+- Dungeon publie `dungeon.combat-resolved.v1` avec, pour chaque héros, `knocked_out`, et
+  `party_size`, le nombre de héros avec lesquels le run a **démarré** (fantômes compris).
+- Reward tire le montant d'un combat une fois (`CombatXpFormula.Draw`), puis, si le run a démarré à
+  **deux héros ou plus**, retire **15 %**, arrondi à l'entier inférieur, jamais sous 1
+  (`CombatXpFormula.ForParty`). Un seul héros debout dans un run de groupe paie quand même : la taille
+  est celle du départ. La version de formule passe à **2** (`formula_version`).
+- L'événement `rewards.combat-xp.v1` porte le montant **déjà réduit**, identique pour chaque héros
+  de la liste `combat.participants`, qui ne contient plus que les héros **debout** à la fin du
+  combat. Les consommateurs n'ont rien à recalculer ni à filtrer. `combat.party_size` dit pourquoi le
+  montant est ce qu'il est.
+- Un message d'un Dungeon plus ancien (sans `party_size` ni `knocked_out`) se lit comme avant : tous
+  debout, taille du groupe = nombre de combattants. Un combat gagné où personne n'est debout n'est
+  pas récompensé.
+
+## Butin d'un ennemi ou d'un boss
+
+Avec **un seul** héros éligible : inchangé, un tirage dans la table de l'ennemi.
+
+Avec **deux ou plus** :
+
+1. Le butin est tiré **une seule fois** dans la table (`GrantEnemyLoot`), pas une fois par héros.
+2. Chaque objet (une pile : un objet et sa quantité) va à **un** héros éligible, tiré à chances
+   égales. Il n'est pas copié aux autres.
+3. Si ce héros n'a pas la place, la pile passe au héros suivant qui en a. Si personne n'en a, la pile
+   est perdue et le héros tiré est cité dans `full_inventory_hero_ids`.
+4. Chaque héros éligible a une récompense (`Distribution: Unique`), vide s'il n'a rien reçu : un
+   rejeu est répondu depuis les récompenses enregistrées, même si la table de butin a disparu.
+
+Un coffre ne change pas : il revient au héros qui l'ouvre.

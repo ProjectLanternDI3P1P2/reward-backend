@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package progression.combat.v1;
+option csharp_namespace = "Progression.Combat.V1";
+
+import "google/protobuf/timestamp.proto";
+
+// Dedicated point-to-point messages. The AMQP message_id matches message_id.
+// IDs are nonempty canonical GUIDs. Retries reuse the persisted bytes.
+message CombatParticipant {
+  string player_id = 1;
+  string hero_id = 2;
+  // The hero ended the fight knocked out: it is a ghost from now on and earns nothing from it.
+  // Absent from older messages, which read as standing.
+  bool knocked_out = 3;
+}
+
+// dungeon.progression / dungeon.combat-resolved.v1
+message CombatResolved {
+  string message_id = 1;
+  string combat_id = 2;
+  string run_id = 3;
+  string game_session_id = 4;
+  int32 dungeon_level = 5; // Frozen when the run starts, >= 1.
+  int32 floor = 6; // Encounter floor, 1..4.
+  google.protobuf.Timestamp occurred_at = 7; // Combat end or legacy report acceptance.
+  repeated CombatParticipant participants = 8; // Heroes reported by Combat, including knocked-out fighters.
+  optional bool won = 9; // Required, even on defeat.
+  // Heroes the run started with, ghosts included (1 for a solo run). Rewards lowers the experience
+  // of every group run, whoever is still standing. 0 in older messages: use participants.
+  int32 party_size = 10;
+}
