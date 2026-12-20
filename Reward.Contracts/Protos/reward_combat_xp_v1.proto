@@ -21,10 +21,14 @@ message RewardedCombat {
   int32 dungeon_level = 5; // Frozen when the run starts, >= 1.
   int32 floor = 6; // Encounter floor, 1..4.
   google.protobuf.Timestamp occurred_at = 7;
-  // Original roster, including fallen heroes. Progression excludes departures
-  // before occurred_at using Player's historical departure times.
+  // The heroes that earn experience: those standing at the end of the fight. Heroes knocked out
+  // are left out (ADR-GLOB-015); events of formula version 1 still list them. Progression
+  // excludes departures before occurred_at using Player's historical departure times.
   repeated RewardedParticipant participants = 8;
   optional bool won = 9; // Required and true for every combat XP event.
+  // Heroes the run started with, ghosts included. The amount of the event already carries the
+  // group malus (formula version 2); this tells why. 0 in events of formula version 1.
+  int32 party_size = 10;
 }
 
 // rewards.progression / rewards.combat-xp.v1

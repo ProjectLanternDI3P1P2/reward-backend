@@ -57,6 +57,8 @@ public static class CombatResolutionDecoder
             Floor = combat.Floor,
             OccurredAt = combat.OccurredAt,
             Won = combat.Won,
+            // An older Dungeon does not say how many started: the fighters are the best guess.
+            PartySize = Math.Max(combat.PartySize, combat.Participants.Count),
         };
         var heroes = new HashSet<string>();
         foreach (var actor in combat.Participants)
@@ -66,12 +68,17 @@ public static class CombatResolutionDecoder
                 return null;
             }
 
-            snapshot.Participants.Add(
-                new RewardedParticipant { PlayerId = actor.PlayerId, HeroId = actor.HeroId }
-            );
+            // A hero knocked out earns nothing from the fight it fell in (ADR-GLOB-015).
+            if (!actor.KnockedOut)
+            {
+                snapshot.Participants.Add(
+                    new RewardedParticipant { PlayerId = actor.PlayerId, HeroId = actor.HeroId }
+                );
+            }
         }
 
-        return new RecordCombatXpCommand(snapshot);
+        // A won fight with nobody standing is not one: nothing to reward.
+        return snapshot.Participants.Count == 0 ? null : new RecordCombatXpCommand(snapshot);
     }
 
     private static bool ValidId(string value) =>

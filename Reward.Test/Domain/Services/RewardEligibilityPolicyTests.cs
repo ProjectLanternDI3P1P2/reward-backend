@@ -50,7 +50,7 @@ public sealed class RewardEligibilityPolicyTests
     }
 
     [Fact]
-    public void IsEligible_ParticipantDiedBeforeActivityEnded_ReturnsTrue()
+    public void IsEligible_ParticipantDiedBeforeActivityEnded_ReturnsFalse()
     {
         // Arrange
         var participant = new ActivityParticipant(
@@ -63,7 +63,7 @@ public sealed class RewardEligibilityPolicyTests
         bool isEligible = RewardEligibilityPolicy.IsEligible(participant.PlayerId, [participant]);
 
         // Assert
-        isEligible.Should().BeTrue();
+        isEligible.Should().BeFalse(); // a hero knocked out is a ghost (ADR-GLOB-015)
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class RewardEligibilityPolicyTests
     }
 
     [Fact]
-    public void GetEligiblePlayerIds_MixedParticipants_ExcludesOnlyPlayersWhoLeft()
+    public void GetEligiblePlayerIds_MixedParticipants_ExcludesThoseWhoLeftAndThoseKnockedOut()
     {
         // Arrange
         var active = new ActivityParticipant(
@@ -134,9 +134,7 @@ public sealed class RewardEligibilityPolicyTests
         ]);
 
         // Assert
-        eligiblePlayerIds
-            .Should()
-            .BeEquivalentTo([active.PlayerId, dead.PlayerId, disconnected.PlayerId]);
+        eligiblePlayerIds.Should().BeEquivalentTo([active.PlayerId, disconnected.PlayerId]);
     }
 
     [Fact]
