@@ -1,5 +1,18 @@
 # Changelog
 
+## [10.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v9.0.0...contracts-v10.0.0) (2026-12-20)
+
+
+### Added
+
+* **reward:** group experience malus and shared loot ([0c8b05b](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/0c8b05b8cb95d46368975f2c362fa94caeb8e5a3))
+* **reward:** lower the experience of a group run by 15 percent ([5206063](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/52060632762f06dca5bcfac2947d276a5bbb8c9e))
+
+
+### Fixed
+
+* **reward:** reconcile multiplayer with current dev contracts and tests ([14a631a](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/14a631afaeb41b0b3c869550ce8d6db7263e7832))
+
 ## [9.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v8.0.0...contracts-v9.0.0) (2026-12-18)
 
 
