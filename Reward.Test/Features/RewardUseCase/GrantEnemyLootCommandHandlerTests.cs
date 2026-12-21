@@ -198,29 +198,142 @@ public sealed class GrantEnemyLootCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_EveryEligibleParticipant_ReceivesTheirOwnReward()
+    public async Task Handle_TwoEligibleHeroes_ShareOneLootInsteadOfDrawingTwice()
     {
         // Arrange
         ActivityParticipant active = CreateParticipant(ParticipationStatus.Active);
-        ActivityParticipant dead = CreateParticipant(ParticipationStatus.Dead);
+        ActivityParticipant disconnected = CreateParticipant(ParticipationStatus.Disconnected);
         Inventory activeInventory = SetupInventory(active.HeroId);
-        Inventory deadInventory = SetupInventory(dead.HeroId);
+        Inventory disconnectedInventory = SetupInventory(disconnected.HeroId);
+        var added = new List<RewardEntity>();
+        rewardRepository
+            .Setup(repository => repository.Add(It.IsAny<RewardEntity>()))
+            .Callback<RewardEntity>(added.Add);
 
         // Act
         GrantEnemyLootResult result = await CreateHandler()
-            .Handle(CreateCommand(active, dead), TestContext.Current.CancellationToken);
+            .Handle(CreateCommand(active, disconnected), TestContext.Current.CancellationToken);
 
-        // Assert
+        // Assert: one reward per hero, the items held by one of them only, never copied.
         result
             .HeroLoots.Select(heroLoot => heroLoot.HeroId)
             .Should()
-            .BeEquivalentTo([active.HeroId, dead.HeroId]);
-        result.HeroLoots.Select(heroLoot => heroLoot.RewardId).Distinct().Should().HaveCount(2);
-        activeInventory.ItemInstances.Should().NotBeEmpty();
-        deadInventory.ItemInstances.Should().NotBeEmpty();
+            .BeEquivalentTo([active.HeroId, disconnected.HeroId]);
+        added.Should().HaveCount(2);
+        added.Should().OnlyContain(reward => reward.Distribution == RewardDistribution.Unique);
+        int holders = new[] { activeInventory, disconnectedInventory }.Count(inventory =>
+            inventory.ItemInstances.Count > 0
+        );
+        holders.Should().Be(1);
+        added.Count(reward => reward.Items.Count > 0).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Handle_AHeroKnockedOut_SharesInNothing()
+    {
+        ActivityParticipant standing = CreateParticipant(ParticipationStatus.Active);
+        ActivityParticipant ghost = CreateParticipant(ParticipationStatus.Dead);
+        SetupInventory(standing.HeroId);
+        Inventory ghostInventory = SetupInventory(ghost.HeroId);
+
+        GrantEnemyLootResult result = await CreateHandler()
+            .Handle(CreateCommand(standing, ghost), TestContext.Current.CancellationToken);
+
+        result.HeroLoots.Should().ContainSingle().Which.HeroId.Should().Be(standing.HeroId);
+        ghostInventory.ItemInstances.Should().BeEmpty();
+        inventoryRepository.Verify(
+            repository =>
+                repository.GetByHeroIdForUpdateAsync(ghost.HeroId, It.IsAny<CancellationToken>()),
+            Times.Never
+        );
+    }
+
+    [Fact]
+    public async Task Handle_StacksOfABossAreSpreadAmongTheHeroesNotPiledOnOne()
+    {
+        Item potion = CreateItem("Health Potion", "POTION");
+        Item blade = CreateItem("Obsidian Blade", "WEAPON", rank: 3);
+        LootTable bossTable = SetupBossTable((potion, 100), (blade, 1));
+        ActivityParticipant[] party =
+        [
+            CreateParticipant(ParticipationStatus.Active),
+            CreateParticipant(ParticipationStatus.Active),
+            CreateParticipant(ParticipationStatus.Active),
+        ];
+        Inventory[] inventories = [.. party.Select(hero => SetupInventory(hero.HeroId))];
+
+        // Each stack takes the next hero in turn.
+        await CreateHandler(new RoundRobinOfThree())
+            .Handle(CreateBossCommand(bossTable, party), TestContext.Current.CancellationToken);
+
+        inventories.Count(inventory => inventory.ItemInstances.Count > 0).Should().Be(2);
+        inventories
+            .SelectMany(inventory => inventory.ItemInstances)
+            .Count(instance => instance.ItemId == blade.Id)
+            .Should()
+            .Be(1);
+    }
+
+    [Fact]
+    public async Task Handle_AStackNoRoomIsLeftFor_GoesToTheNextHeroWithRoom()
+    {
+        ActivityParticipant full = CreateParticipant(ParticipationStatus.Active);
+        ActivityParticipant withRoom = CreateParticipant(ParticipationStatus.Active);
+        Inventory fullInventory = SetupInventory(full.HeroId, itemCapacity: 0);
+        Inventory roomyInventory = SetupInventory(withRoom.HeroId);
+
+        GrantEnemyLootResult result = await CreateHandler()
+            .Handle(CreateCommand(full, withRoom), TestContext.Current.CancellationToken);
+
+        roomyInventory.ItemInstances.Should().NotBeEmpty();
+        fullInventory.ItemInstances.Should().BeEmpty();
+        result.FullInventoryHeroIds.Should().BeEmpty("the other hero took the loot");
+    }
+
+    [Fact]
+    public async Task Handle_NobodyHasRoom_NothingIsGrantedAndTheHeroIsNamed()
+    {
+        ActivityParticipant first = CreateParticipant(ParticipationStatus.Active);
+        ActivityParticipant second = CreateParticipant(ParticipationStatus.Active);
+        Inventory firstInventory = SetupInventory(first.HeroId, itemCapacity: 0);
+        Inventory secondInventory = SetupInventory(second.HeroId, itemCapacity: 0);
+
+        GrantEnemyLootResult result = await CreateHandler()
+            .Handle(CreateCommand(first, second), TestContext.Current.CancellationToken);
+
+        firstInventory.ItemInstances.Should().BeEmpty();
+        secondInventory.ItemInstances.Should().BeEmpty();
+        result.FullInventoryHeroIds.Should().NotBeEmpty();
+        inventoryRepository.Verify(
+            repository => repository.AddItemInstance(It.IsAny<ItemInstance>()),
+            Times.Never
+        );
+    }
+
+    [Fact]
+    public async Task Handle_ReplayOfASharedLoot_IsAnsweredFromThePersistedRewardsAlone()
+    {
+        ActivityParticipant first = CreateParticipant(ParticipationStatus.Active);
+        ActivityParticipant second = CreateParticipant(ParticipationStatus.Active);
+        SetupExistingReward(first.HeroId, CreateExistingReward(first.HeroId, RewardStatus.Applied));
+        SetupExistingReward(
+            second.HeroId,
+            CreateExistingReward(second.HeroId, RewardStatus.Applied)
+        );
+        lootTableRepository
+            .Setup(repository =>
+                repository.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync((LootTable?)null);
+
+        GrantEnemyLootResult result = await CreateHandler(new ThrowingRandom())
+            .Handle(CreateCommand(first, second), TestContext.Current.CancellationToken);
+
+        result.HeroLoots.Should().HaveCount(2);
+        result.HeroLoots.Should().OnlyContain(heroLoot => heroLoot.AlreadyGranted);
         rewardRepository.Verify(
             repository => repository.Add(It.IsAny<RewardEntity>()),
-            Times.Exactly(2)
+            Times.Never
         );
     }
 
@@ -418,27 +531,6 @@ public sealed class GrantEnemyLootCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_OneInventoryFull_StillGrantsTheLootOfTheOtherHeroes()
-    {
-        // Arrange two heroes, the first one without any room.
-        ActivityParticipant full = CreateParticipant(ParticipationStatus.Active);
-        ActivityParticipant withRoom = CreateParticipant(ParticipationStatus.Active);
-        Inventory fullInventory = SetupInventory(full.HeroId, itemCapacity: 0);
-        Inventory roomyInventory = SetupInventory(withRoom.HeroId);
-
-        // Act
-        GrantEnemyLootResult result = await CreateHandler()
-            .Handle(CreateCommand(full, withRoom), TestContext.Current.CancellationToken);
-
-        // Assert
-        result.HeroLoots.Should().ContainSingle().Which.HeroId.Should().Be(withRoom.HeroId);
-        result.FullInventoryHeroIds.Should().ContainSingle().Which.Should().Be(full.HeroId);
-        roomyInventory.ItemInstances.Should().NotBeEmpty();
-        fullInventory.ItemInstances.Should().BeEmpty();
-        rewardRepository.Verify(repository => repository.Add(It.IsAny<RewardEntity>()), Times.Once);
-    }
-
-    [Fact]
     public async Task Handle_InventoryHoldingOnlyPartOfTheLoot_KeepsNothingOfIt()
     {
         // Arrange a boss loot of a potion and an equipment item for an inventory that has
@@ -550,14 +642,14 @@ public sealed class GrantEnemyLootCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WonBossCombat_GrantsTheGuaranteedEquipmentToEveryEligibleHero()
+    public async Task Handle_WonBossCombat_GrantsTheGuaranteedEquipmentToOneEligibleHero()
     {
         // Arrange
         Item potion = CreateItem("Health Potion", "POTION");
         Item blade = CreateItem("Obsidian Blade", "WEAPON", rank: 3);
         LootTable bossTable = SetupBossTable((potion, 100), (blade, 1));
         ActivityParticipant first = CreateParticipant(ParticipationStatus.Active);
-        ActivityParticipant second = CreateParticipant(ParticipationStatus.Dead);
+        ActivityParticipant second = CreateParticipant(ParticipationStatus.Disconnected);
         Inventory firstInventory = SetupInventory(first.HeroId);
         Inventory secondInventory = SetupInventory(second.HeroId);
 
@@ -568,9 +660,12 @@ public sealed class GrantEnemyLootCommandHandlerTests
                 TestContext.Current.CancellationToken
             );
 
-        // Assert
-        firstInventory.ItemInstances.Should().Contain(instance => instance.ItemId == blade.Id);
-        secondInventory.ItemInstances.Should().Contain(instance => instance.ItemId == blade.Id);
+        // Assert: the one blade of the boss is held by one hero, not copied to both.
+        firstInventory
+            .ItemInstances.Concat(secondInventory.ItemInstances)
+            .Count(instance => instance.ItemId == blade.Id)
+            .Should()
+            .Be(1);
     }
 
     [Fact]
@@ -744,6 +839,7 @@ public sealed class GrantEnemyLootCommandHandlerTests
             inventoryRepository.Object,
             lootSelection,
             new BossLootSelectionService(lootSelection),
+            random ?? new FirstRandom(),
             new FixedClock(),
             new LoggerConfiguration().CreateLogger()
         );
@@ -905,6 +1001,14 @@ public sealed class GrantEnemyLootCommandHandlerTests
     private sealed class FirstRandom : IRandomNumberGenerator
     {
         public long NextInt64(long exclusiveMaximum) => 0;
+    }
+
+    /// <summary>Always the first choice, except among three heroes: those go one after the other.</summary>
+    private sealed class RoundRobinOfThree : IRandomNumberGenerator
+    {
+        private long _next;
+
+        public long NextInt64(long exclusiveMaximum) => exclusiveMaximum == 3 ? _next++ % 3 : 0;
     }
 
     private sealed class ThrowingRandom : IRandomNumberGenerator

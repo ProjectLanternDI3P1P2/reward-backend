@@ -25,7 +25,9 @@ public sealed class AwardUniqueGroupRewardCommandHandlerTests
     };
     private readonly ActivityParticipant first = CreateParticipant(ParticipationStatus.Active);
     private readonly ActivityParticipant left = CreateParticipant(ParticipationStatus.Left);
-    private readonly ActivityParticipant second = CreateParticipant(ParticipationStatus.Dead);
+    private readonly ActivityParticipant second = CreateParticipant(
+        ParticipationStatus.Disconnected
+    );
     private readonly Dictionary<Guid, Inventory> inventories = [];
     private readonly Mock<IRewardRepository> rewardRepository = new();
     private readonly Mock<IInventoryRepository> inventoryRepository = new();

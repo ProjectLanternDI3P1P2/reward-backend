@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.10.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.9.0...v1.10.0) (2026-12-20)
+
+
+### Added
+
+* **reward:** group experience malus and shared loot ([0c8b05b](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/0c8b05b8cb95d46368975f2c362fa94caeb8e5a3))
+* **reward:** leave the fallen heroes out of the experience ([8923da3](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/8923da3f3c6bd600f52d5a576291ddb200ba9acc))
+* **reward:** lower the experience of a group run by 15 percent ([5206063](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/52060632762f06dca5bcfac2947d276a5bbb8c9e))
+* **reward:** share an enemy's loot among the group ([5e2af62](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/5e2af62c627c9c7880011f415907d2c1eca645da))
+* **reward:** stop sharing with heroes that fell ([2765857](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/2765857a7bf7fa5443cc7b57eca4cc3c04f0b7f5))
+
+
+### Fixed
+
+* **reward:** reconcile multiplayer with current dev contracts and tests ([14a631a](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/14a631afaeb41b0b3c869550ce8d6db7263e7832))
+
 ## [1.9.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.8.0...v1.9.0) (2026-12-18)
 
 
