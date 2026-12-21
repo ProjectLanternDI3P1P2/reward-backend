@@ -95,14 +95,14 @@ public sealed class DataSeederTests
     }
 
     [Fact]
-    public async Task SeedAsync_RegistersEachConsumableOncePerLootTableAndKeepsBossEquipment()
+    public async Task SeedAsync_RegistersEachConsumableOncePerLootTableButNoFlaskAndKeepsBossEquipment()
     {
         await using RewardDbContext context = CreateInMemoryDbContext();
         CancellationToken token = TestContext.Current.CancellationToken;
         await DataSeeder.SeedAsync(context, token);
         await DataSeeder.SeedAsync(context, token);
 
-        Guid[] expectedIds =
+        Guid[] lootedIds =
         [
             ConsumableCatalogueSeed.HealthPotionId,
             ConsumableCatalogueSeed.ManaPotionId,
@@ -110,6 +110,12 @@ public sealed class DataSeederTests
             ConsumableCatalogueSeed.StrengthVialId,
             ConsumableCatalogueSeed.ProtectionVialId,
         ];
+        Guid[] flaskIds =
+        [
+            ConsumableCatalogueSeed.LifeFlaskId,
+            ConsumableCatalogueSeed.MoonlightFlaskId,
+        ];
+        Guid[] expectedIds = [.. lootedIds, .. flaskIds];
         List<ItemEffect> effects = await context.ItemEffects.ToListAsync(token);
         effects.Select(effect => effect.ItemId).Should().BeEquivalentTo(expectedIds);
         effects.Should().OnlyContain(effect => effect.ValueType == CombatModifierType.Percent);
@@ -142,7 +148,8 @@ public sealed class DataSeederTests
                 .RarityRules.SelectMany(rule => rule.Entries)
                 .Where(entry => expectedIds.Contains(entry.ItemId))
                 .ToDictionary(entry => entry.ItemId);
-            consumables.Keys.Should().BeEquivalentTo(expectedIds);
+            // The flasks come back at each entry: no table drops them.
+            consumables.Keys.Should().BeEquivalentTo(lootedIds);
             consumables[ConsumableCatalogueSeed.HealthPotionId]
                 .Weight.Should()
                 .BeGreaterThan(consumables[ConsumableCatalogueSeed.StrengthVialId].Weight);
@@ -276,11 +283,13 @@ public sealed class DataSeederTests
                 || item.Id == ConsumableCatalogueSeed.RegenerationPotionId
                 || item.Id == ConsumableCatalogueSeed.StrengthVialId
                 || item.Id == ConsumableCatalogueSeed.ProtectionVialId
+                || item.Id == ConsumableCatalogueSeed.LifeFlaskId
+                || item.Id == ConsumableCatalogueSeed.MoonlightFlaskId
                 || item.Id == CombatInventorySeed.WeaponItemId
                 || item.Id == CombatInventorySeed.PotionItemId
             )
             .ToDictionary(item => item.Id, item => item.Description);
-        handWritten.Should().HaveCount(7);
+        handWritten.Should().HaveCount(9);
         List<Item> generated = items.Where(item => !handWritten.ContainsKey(item.Id)).ToList();
         generated.Should().HaveCount(40);
         generated.Should().OnlyContain(item => item.Description.Length > 0);

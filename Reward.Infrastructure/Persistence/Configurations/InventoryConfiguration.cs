@@ -18,6 +18,7 @@ public sealed class InventoryConfiguration : IEntityTypeConfiguration<Inventory>
         builder.Property(x => x.HeroId).HasColumnName("hero_id");
         builder.Property(x => x.ItemCapacity).HasColumnName("item_capacity");
         builder.Property(x => x.PotionCapacity).HasColumnName("potion_capacity");
+        builder.Property(x => x.FlasksRunId).HasColumnName("flasks_run_id");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 

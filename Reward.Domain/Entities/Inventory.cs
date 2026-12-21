@@ -16,6 +16,9 @@ public sealed class Inventory
     public Guid HeroId { get; set; }
     public int ItemCapacity { get; set; }
     public int PotionCapacity { get; set; }
+
+    /// <summary>The run whose entry last refilled the flasks; null before the first.</summary>
+    public Guid? FlasksRunId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public ICollection<ItemInstance> ItemInstances { get; set; } = new List<ItemInstance>();
@@ -91,6 +94,61 @@ public sealed class Inventory
         held.Quantity += itemInstance.Quantity;
         held.UpdatedAt = itemInstance.UpdatedAt;
         return [held];
+    }
+
+    /// <summary>
+    /// Gives the flasks back at a run entry, once per run: each one is set to its charges, never
+    /// added to. A flask the bag lacks opens a stack; one that finds no free potion slot is
+    /// skipped. Returns the flask stacks, or null when this run already refilled them.
+    /// </summary>
+    public IReadOnlyList<ItemInstance>? RefillFlasks(
+        Guid runId,
+        IReadOnlyDictionary<Item, int> charges,
+        DateTimeOffset now
+    )
+    {
+        ArgumentNullException.ThrowIfNull(charges);
+        if (FlasksRunId == runId)
+        {
+            return null;
+        }
+
+        List<ItemInstance> stacks = [];
+        foreach ((Item flask, int count) in charges)
+        {
+            ItemInstance? held = ItemInstances.FirstOrDefault(held => held.ItemId == flask.Id);
+            if (held is not null)
+            {
+                held.Quantity = count;
+                held.UpdatedAt = now;
+            }
+            else if (CountOccupiedSlots(potions: true) < GetCapacity(potions: true))
+            {
+                held = new ItemInstance
+                {
+                    Id = Guid.NewGuid(),
+                    ItemId = flask.Id,
+                    Item = flask,
+                    InventoryId = Id,
+                    Inventory = this,
+                    Status = ItemInstanceStatus.Available,
+                    Quantity = count,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                };
+                Receive(held);
+            }
+            else
+            {
+                continue;
+            }
+
+            stacks.Add(held);
+        }
+
+        FlasksRunId = runId;
+        UpdatedAt = now;
+        return stacks;
     }
 
     /// <summary>Number of potion slots (or non-potion slots) currently occupied.</summary>

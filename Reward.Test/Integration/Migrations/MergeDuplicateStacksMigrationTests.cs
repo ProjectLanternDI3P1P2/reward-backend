@@ -2,8 +2,10 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
+using Reward.Infrastructure.Migrations;
 using Reward.Infrastructure.Persistence;
 using InventoryEntity = Reward.Domain.Entities.Inventory;
 
@@ -14,7 +16,8 @@ public sealed class MergeDuplicateStacksMigrationTests
     [Fact]
     public async Task Up_DuplicateStacks_PutsThemAllInTheOldestAndKeepsTheOthers()
     {
-        // Arrange a database from before the migration.
+        // Arrange: the schema of today, so that the entities of today can be saved; the SQL of the
+        // migration then runs on the data a bag held before it.
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await using TestDatabase database = await TestDatabase.CreateAsync(
             "reward_test_merge_stacks"
@@ -24,8 +27,7 @@ public sealed class MergeDuplicateStacksMigrationTests
                 .UseNpgsql(database.ConnectionString)
                 .Options
         );
-        IMigrator migrator = context.GetService<IMigrator>();
-        await migrator.MigrateAsync("AddConsumableUseItem", cancellationToken);
+        await context.GetService<IMigrator>().MigrateAsync(cancellationToken: cancellationToken);
 
         DateTimeOffset now = new(2026, 12, 18, 0, 0, 0, TimeSpan.Zero);
         var category = new Category { Id = Guid.NewGuid(), Label = "POTION" };
@@ -66,7 +68,19 @@ public sealed class MergeDuplicateStacksMigrationTests
         context.ChangeTracker.Clear();
 
         // Act
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await using (
+            var transaction = await context.Database.BeginTransactionAsync(cancellationToken)
+        )
+        {
+            foreach (
+                SqlOperation operation in new MergeDuplicateStacks().UpOperations.OfType<SqlOperation>()
+            )
+            {
+                await context.Database.ExecuteSqlRawAsync(operation.Sql, cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         // Assert
         Dictionary<Guid, int> quantities = await context.ItemInstances.ToDictionaryAsync(
