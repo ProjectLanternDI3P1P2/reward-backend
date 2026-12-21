@@ -16,6 +16,12 @@ public static class ConsumableCatalogueSeed
         "cb000000-0000-4000-8000-000000000015"
     );
 
+    /// <summary>The flasks every hero gets back at each dungeon entry; never looted.</summary>
+    public static readonly Guid LifeFlaskId = Guid.Parse("cb000000-0000-4000-8000-000000000016");
+    public static readonly Guid MoonlightFlaskId = Guid.Parse(
+        "cb000000-0000-4000-8000-000000000017"
+    );
+
     private sealed record Definition(
         Guid Id,
         string Name,
@@ -90,6 +96,31 @@ public static class ConsumableCatalogueSeed
             20,
             3,
             1
+        ),
+        // A loot weight of 0: no table drops them.
+        new(
+            LifeFlaskId,
+            "Life Flask",
+            "A small flask of red light. Restores 40% of your health. Refilled each time you enter the dungeon.",
+            ItemCategory.Potion,
+            ItemRarity.Common,
+            ConsumableEffectCode.RestoreHp,
+            CombatModifierType.Percent,
+            40,
+            0,
+            0
+        ),
+        new(
+            MoonlightFlaskId,
+            "Moonlight Flask",
+            "A pale flask that holds moonlight. Restores 40% of your mana. Refilled each time you enter the dungeon.",
+            ItemCategory.Potion,
+            ItemRarity.Common,
+            ConsumableEffectCode.RestoreMana,
+            CombatModifierType.Percent,
+            40,
+            0,
+            0
         ),
     ];
 
