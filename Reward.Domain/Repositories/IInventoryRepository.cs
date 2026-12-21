@@ -33,6 +33,7 @@ public interface IInventoryRepository
     /// <summary>Tracks a hero's new, empty bag (its first chest creates it).</summary>
     void AddInventory(Inventory inventory);
 
+    /// <summary>Tracks a new stack; does nothing for a stack already in the bag.</summary>
     void AddItemInstance(ItemInstance itemInstance);
 
     void AddConsumableUse(ConsumableUse consumableUse);

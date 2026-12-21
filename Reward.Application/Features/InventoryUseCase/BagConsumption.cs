@@ -37,7 +37,10 @@ internal static class BagConsumption
         return itemInstance;
     }
 
-    /// <returns>The quantity left in the bag; the instance is removed at zero.</returns>
+    /// <returns>
+    /// The quantity left in the bag; the instance is removed at zero, except an empty flask, which
+    /// stays until the next dungeon entry refills it.
+    /// </returns>
     public static int TakeUnit(
         IInventoryRepository repository,
         Guid heroId,
@@ -47,7 +50,7 @@ internal static class BagConsumption
     )
     {
         int remainingQuantity = itemInstance.Quantity - 1;
-        if (remainingQuantity == 0)
+        if (remainingQuantity == 0 && !Flasks.IsFlask(itemInstance.ItemId))
         {
             repository.RemoveItemInstance(itemInstance);
         }

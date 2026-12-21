@@ -57,7 +57,13 @@ public static class ConsumableLootSeed
                 .RarityRules.SelectMany(rule => rule.Entries)
                 .Select(entry => entry.ItemId)
                 .ToHashSet();
-            foreach (Item item in consumables.Where(item => !existingItems.Contains(item.Id)))
+            // A weight of 0 never drops: the flasks come back at each entry, they are not loot.
+            foreach (
+                Item item in consumables.Where(item =>
+                    !existingItems.Contains(item.Id)
+                    && ConsumableCatalogueSeed.LootWeights[item.Id] > 0
+                )
+            )
             {
                 AddEntry(context, table, item, ConsumableCatalogueSeed.LootWeights[item.Id]);
             }

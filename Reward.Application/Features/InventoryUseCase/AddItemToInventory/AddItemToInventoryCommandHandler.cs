@@ -62,6 +62,8 @@ public sealed class AddItemToInventoryCommandHandler(IInventoryRepository reposi
             UpdatedAt = now,
         };
 
+        // Not stacked: the idempotency key of the request lives on the instance, so a retry
+        // would no longer be recognized.
         inventory.Receive(itemInstance);
         repository.AddItemInstance(itemInstance);
 

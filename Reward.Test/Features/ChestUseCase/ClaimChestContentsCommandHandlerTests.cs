@@ -121,6 +121,37 @@ public sealed class ClaimChestContentsCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_StackAlreadyHeldInAFullBag_GrowsItAndReturnsTheClaimedQuantity()
+    {
+        // Arrange
+        RewardEntity reward = SetupChest(Guid.Empty);
+        RewardItem rewardItem = AddRewardItem(reward, "VIAL", stackable: true, quantity: 2);
+        Inventory inventory = SetupInventory(itemCapacity: 1);
+        var held = new ItemInstance
+        {
+            Id = Guid.NewGuid(),
+            ItemId = rewardItem.ItemId,
+            Item = rewardItem.Item,
+            Status = ItemInstanceStatus.Available,
+            Quantity = 3,
+        };
+        inventory.ItemInstances.Add(held);
+
+        // Act
+        ClaimChestContentsResult result = await CreateHandler()
+            .Handle(CreateCommand(), TestContext.Current.CancellationToken);
+
+        // Assert
+        inventory.ItemInstances.Should().ContainSingle().Which.Quantity.Should().Be(5);
+        result
+            .Items.Should()
+            .ContainSingle()
+            .Which.Should()
+            .Be(new ClaimedChestItem(held.Id, rewardItem.ItemId, 2));
+        rewardItem.ItemInstanceId.Should().Be(held.Id);
+    }
+
+    [Fact]
     public async Task Handle_EmptyChest_ReturnsEmptyStateWithoutTransferringAnything()
     {
         // Arrange

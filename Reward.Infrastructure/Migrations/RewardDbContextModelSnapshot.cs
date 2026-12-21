@@ -353,6 +353,10 @@ namespace Reward.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("FlasksRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("flasks_run_id");
+
                     b.Property<Guid>("HeroId")
                         .HasColumnType("uuid")
                         .HasColumnName("hero_id");
@@ -571,7 +575,7 @@ namespace Reward.Infrastructure.Migrations
 
                     b.ToTable("item_instance", null, t =>
                         {
-                            t.HasCheckConstraint("ck_item_instance_quantity", "quantity > 0");
+                            t.HasCheckConstraint("ck_item_instance_quantity", "quantity >= 0");
                         });
                 });
 
