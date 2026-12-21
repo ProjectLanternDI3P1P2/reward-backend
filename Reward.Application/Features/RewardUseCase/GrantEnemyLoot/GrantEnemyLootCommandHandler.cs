@@ -255,9 +255,12 @@ public sealed class GrantEnemyLootCommandHandler(
         };
         foreach (SelectedLootItem stack in stacks)
         {
-            inventoryRepository.AddItemInstance(
-                reward.CreditItem(inventory, stack.Item, stack.Quantity, now)
-            );
+            foreach (
+                ItemInstance held in reward.CreditItem(inventory, stack.Item, stack.Quantity, now)
+            )
+            {
+                inventoryRepository.AddItemInstance(held);
+            }
         }
 
         reward.Status = RewardStatus.Applied;
