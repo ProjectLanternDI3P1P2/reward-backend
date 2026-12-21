@@ -436,7 +436,18 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
                 new ItemInstance
                 {
                     Id = Guid.NewGuid(),
-                    Item = item,
+                    // Another potion: it takes the only slot and the loot cannot join it.
+                    Item = new Item
+                    {
+                        Id = Guid.NewGuid(),
+                        Category = category,
+                        Rarity = rarity,
+                        Name = "Mana Potion",
+                        LevelRequired = 1,
+                        Stackable = true,
+                        CreatedAt = now,
+                        UpdatedAt = now,
+                    },
                     Inventory = inventory,
                     Status = ItemInstanceStatus.Available,
                     Quantity = 1,

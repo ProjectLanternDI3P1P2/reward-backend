@@ -73,7 +73,8 @@ public sealed class ClaimChestContentsCommandHandler(
 
         // Every reward must fit: the inventory throws on the first one that does not, and
         // the command transaction then rolls back so the chest keeps all its rewards.
-        var itemInstances = new List<ItemInstance>();
+        var stacks = new List<ItemInstance>();
+        var claimedItems = new List<ClaimedChestItem>();
         foreach (RewardItem rewardItem in reward.Items.OrderBy(rewardItem => rewardItem.ItemId))
         {
             Item item = await inventoryRepository.GetItemByIdAsync(
@@ -81,25 +82,28 @@ public sealed class ClaimChestContentsCommandHandler(
                 cancellationToken
             ) ?? throw new KeyNotFoundException($"Item '{rewardItem.ItemId}' was not found.");
 
-            List<ItemInstance> rewardInstances = CreateItemInstances(
-                reward,
-                rewardItem,
-                item,
-                inventory,
-                now
-            );
-            foreach (ItemInstance itemInstance in rewardInstances)
+            foreach (
+                ItemInstance itemInstance in CreateItemInstances(
+                    reward,
+                    rewardItem,
+                    item,
+                    inventory,
+                    now
+                )
+            )
             {
-                inventory.Receive(itemInstance);
+                // What the chest gave, not what the stacks hold in total.
+                int claimedQuantity = itemInstance.Quantity;
+                IReadOnlyList<ItemInstance> received = inventory.ReceiveInStacks(itemInstance);
+                rewardItem.ItemInstanceId ??= received[0].Id;
+                stacks.AddRange(received);
+                claimedItems.Add(new ClaimedChestItem(received[0].Id, item.Id, claimedQuantity));
             }
-
-            rewardItem.ItemInstanceId = rewardInstances[0].Id;
-            itemInstances.AddRange(rewardInstances);
         }
 
-        foreach (ItemInstance itemInstance in itemInstances)
+        foreach (ItemInstance stack in stacks)
         {
-            inventoryRepository.AddItemInstance(itemInstance);
+            inventoryRepository.AddItemInstance(stack);
         }
 
         reward.HeroId = request.HeroId;
@@ -110,7 +114,7 @@ public sealed class ClaimChestContentsCommandHandler(
                 request.DungeonRunId,
                 request.ChestId,
                 ChestLootLogOutcomes.Claimed,
-                itemInstances.Count,
+                claimedItems.Count,
                 now
             )
         );
@@ -118,13 +122,7 @@ public sealed class ClaimChestContentsCommandHandler(
         return new ClaimChestContentsResult(
             request.ChestId,
             ChestState.Empty.ToCode(),
-            itemInstances
-                .Select(itemInstance => new ClaimedChestItem(
-                    itemInstance.Id,
-                    itemInstance.ItemId,
-                    itemInstance.Quantity
-                ))
-                .ToList(),
+            claimedItems,
             false
         );
     }
@@ -168,8 +166,8 @@ public sealed class ClaimChestContentsCommandHandler(
             .ToList();
     }
 
-    // The idempotency key is unique per unit, so the database also refuses a second
-    // transfer of the same reward item.
+    // The generation lock and the hero of the reward stop a second claim. The key, unique per
+    // unit, also makes the database refuse one, except for what joined a stack already held.
     private static ItemInstance CreateItemInstance(
         RewardEntity reward,
         RewardItem rewardItem,

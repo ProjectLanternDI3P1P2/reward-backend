@@ -557,6 +557,42 @@ public sealed class GrantEnemyLootCommandHandlerTests
         );
     }
 
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(40, 4)]
+    public async Task Handle_PotionAlreadyHeld_GrowsItsStackOnlyWhenEverythingFits(
+        int itemCapacity,
+        int expectedQuantity
+    )
+    {
+        // Arrange a boss loot of a held potion and an equipment item.
+        Item potion = CreateItem("Health Potion", "POTION");
+        potion.Stackable = true;
+        Item blade = CreateItem("Obsidian Blade", "WEAPON", rank: 3);
+        LootTable bossTable = SetupBossTable((potion, 100), (blade, 1));
+        ActivityParticipant participant = CreateParticipant(ParticipationStatus.Active);
+        Inventory inventory = SetupInventory(participant.HeroId, itemCapacity);
+        var held = new ItemInstance
+        {
+            Id = Guid.NewGuid(),
+            ItemId = potion.Id,
+            Item = potion,
+            Status = ItemInstanceStatus.Available,
+            Quantity = 3,
+        };
+        inventory.ItemInstances.Add(held);
+
+        // Act
+        await CreateHandler()
+            .Handle(
+                CreateBossCommand(bossTable, participant),
+                TestContext.Current.CancellationToken
+            );
+
+        // Assert the trial on a full bag did not touch the held stack.
+        held.Quantity.Should().Be(expectedQuantity);
+    }
+
     [Fact]
     public async Task Handle_ReplayedOperationAfterTheLootTableWasRemoved_ReturnsThePersistedLoot()
     {

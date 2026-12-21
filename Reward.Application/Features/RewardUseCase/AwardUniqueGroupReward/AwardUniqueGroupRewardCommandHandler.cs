@@ -85,8 +85,10 @@ public sealed class AwardUniqueGroupRewardCommandHandler(
             RewardKey = rewardKey,
             CreatedAt = now,
         };
-        ItemInstance itemInstance = reward.CreditItem(inventory, item, request.Quantity, now);
-        inventoryRepository.AddItemInstance(itemInstance);
+        foreach (ItemInstance stack in reward.CreditItem(inventory, item, request.Quantity, now))
+        {
+            inventoryRepository.AddItemInstance(stack);
+        }
 
         // Committed with the item in the same transaction: a persisted reward is fully applied.
         reward.Status = RewardStatus.Applied;
