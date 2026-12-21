@@ -3,6 +3,7 @@ using MediatR;
 using Reward.Application.Features.InventoryUseCase.ConsumeConsumable;
 using Reward.Application.Features.InventoryUseCase.GetActiveEquipment;
 using Reward.Application.Features.InventoryUseCase.GetHeroInventory;
+using Reward.Application.Features.InventoryUseCase.RefillRunFlasks;
 using Reward.Contracts.V1;
 
 namespace Reward.Presentation.Grpc.Services;
@@ -96,6 +97,23 @@ public sealed class InventoryGrpcService(ISender sender)
         };
         reply.Effects.AddRange(result.Effects.Select(ConsumableEffectMapper.ToContract));
         return reply;
+    }
+
+    /// <summary>Gives a hero entering a run its flasks back, once per run.</summary>
+    public override async Task<RefillRunFlasksReply> RefillRunFlasks(
+        RefillRunFlasksRequest request,
+        ServerCallContext context
+    )
+    {
+        bool refilled = await sender.Send<bool>(
+            new RefillRunFlasksCommand(
+                ParseGuid(request.HeroId, "hero_id"),
+                ParseGuid(request.RunId, "run_id"),
+                request.ClassCode
+            ),
+            context.CancellationToken
+        );
+        return new RefillRunFlasksReply { Refilled = refilled };
     }
 
     private static Guid ParseGuid(string value, string field) =>

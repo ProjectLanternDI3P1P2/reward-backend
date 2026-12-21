@@ -17,10 +17,8 @@ public static class ConsumableCatalogueSeed
     );
 
     /// <summary>The flasks every hero gets back at each dungeon entry; never looted.</summary>
-    public static readonly Guid LifeFlaskId = Guid.Parse("cb000000-0000-4000-8000-000000000016");
-    public static readonly Guid MoonlightFlaskId = Guid.Parse(
-        "cb000000-0000-4000-8000-000000000017"
-    );
+    public static readonly Guid LifeFlaskId = Flasks.LifeFlaskId;
+    public static readonly Guid MoonlightFlaskId = Flasks.MoonlightFlaskId;
 
     private sealed record Definition(
         Guid Id,

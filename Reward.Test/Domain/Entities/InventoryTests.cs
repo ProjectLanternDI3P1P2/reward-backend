@@ -119,6 +119,108 @@ public sealed class InventoryTests
             Category = new Category { Label = category },
         };
 
+    [Theory]
+    [InlineData("mage", 3, 2)]
+    [InlineData("MAGE", 3, 2)]
+    [InlineData("warrior", 4, 0)]
+    public void RefillFlasks_NewRun_GivesTheChargesOfTheClass(
+        string classCode,
+        int life,
+        int moonlight
+    )
+    {
+        // Arrange
+        Inventory inventory = Inventory.CreateEmpty(Guid.NewGuid(), DateTimeOffset.UnixEpoch);
+
+        // Act
+        inventory.RefillFlasks(Guid.NewGuid(), FlaskCharges(classCode), DateTimeOffset.UnixEpoch);
+
+        // Assert
+        QuantityOf(inventory, Flasks.LifeFlaskId).Should().Be(life);
+        QuantityOf(inventory, Flasks.MoonlightFlaskId).Should().Be(moonlight);
+    }
+
+    [Fact]
+    public void RefillFlasks_SameRunAgain_ChangesNothing()
+    {
+        // Arrange
+        Inventory inventory = Inventory.CreateEmpty(Guid.NewGuid(), DateTimeOffset.UnixEpoch);
+        Guid runId = Guid.NewGuid();
+        inventory.RefillFlasks(runId, FlaskCharges("warrior"), DateTimeOffset.UnixEpoch);
+        inventory.ItemInstances.Single().Quantity = 1;
+
+        // Act
+        IReadOnlyList<ItemInstance>? stacks = inventory.RefillFlasks(
+            runId,
+            FlaskCharges("warrior"),
+            DateTimeOffset.UnixEpoch
+        );
+
+        // Assert
+        stacks.Should().BeNull();
+        QuantityOf(inventory, Flasks.LifeFlaskId).Should().Be(1);
+    }
+
+    [Fact]
+    public void RefillFlasks_NextRun_SetsTheChargesBackWithoutAdding()
+    {
+        // Arrange
+        Inventory inventory = Inventory.CreateEmpty(Guid.NewGuid(), DateTimeOffset.UnixEpoch);
+        inventory.RefillFlasks(Guid.NewGuid(), FlaskCharges("warrior"), DateTimeOffset.UnixEpoch);
+        ItemInstance flask = inventory.ItemInstances.Single();
+        flask.Quantity = 1;
+
+        // Act
+        IReadOnlyList<ItemInstance>? stacks = inventory.RefillFlasks(
+            Guid.NewGuid(),
+            FlaskCharges("warrior"),
+            DateTimeOffset.UnixEpoch
+        );
+
+        // Assert
+        stacks.Should().ContainSingle().Which.Should().BeSameAs(flask);
+        flask.Quantity.Should().Be(4);
+    }
+
+    [Fact]
+    public void RefillFlasks_NoFreePotionSlot_SkipsTheMissingFlaskAndFillsTheOther()
+    {
+        // Arrange
+        Inventory inventory = Inventory.CreateEmpty(Guid.NewGuid(), DateTimeOffset.UnixEpoch);
+        inventory.PotionCapacity = 1;
+        inventory.RefillFlasks(Guid.NewGuid(), FlaskCharges("warrior"), DateTimeOffset.UnixEpoch);
+        inventory.ItemInstances.Single().Quantity = 0;
+
+        // Act
+        IReadOnlyList<ItemInstance>? stacks = inventory.RefillFlasks(
+            Guid.NewGuid(),
+            FlaskCharges("mage"),
+            DateTimeOffset.UnixEpoch
+        );
+
+        // Assert
+        stacks.Should().ContainSingle().Which.ItemId.Should().Be(Flasks.LifeFlaskId);
+        QuantityOf(inventory, Flasks.LifeFlaskId).Should().Be(3);
+        QuantityOf(inventory, Flasks.MoonlightFlaskId).Should().Be(0);
+    }
+
+    private static Dictionary<Item, int> FlaskCharges(string classCode) =>
+        Flasks
+            .ChargesFor(classCode)
+            .ToDictionary(
+                pair => new Item
+                {
+                    Id = pair.Key,
+                    Name = "Flask",
+                    Stackable = true,
+                    Category = new Category { Label = "POTION" },
+                },
+                pair => pair.Value
+            );
+
+    private static int QuantityOf(Inventory inventory, Guid itemId) =>
+        inventory.ItemInstances.Where(held => held.ItemId == itemId).Sum(held => held.Quantity);
+
     private static ItemInstance CreateInstance(
         Item item,
         ItemInstanceStatus status,

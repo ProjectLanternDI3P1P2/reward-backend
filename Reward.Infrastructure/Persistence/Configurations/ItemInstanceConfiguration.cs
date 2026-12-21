@@ -10,7 +10,8 @@ public sealed class ItemInstanceConfiguration : IEntityTypeConfiguration<ItemIns
     public void Configure(EntityTypeBuilder<ItemInstance> builder)
     {
         builder.ToTable("item_instance", table =>
-            table.HasCheckConstraint("ck_item_instance_quantity", "quantity > 0")
+            // 0 only for an empty flask: any other stack leaves the bag at zero.
+            table.HasCheckConstraint("ck_item_instance_quantity", "quantity >= 0")
         );
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.ItemId).HasColumnName("item_id");

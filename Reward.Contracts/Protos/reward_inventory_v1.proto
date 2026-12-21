@@ -13,6 +13,21 @@ service RewardInventoryService {
   // Called by Dungeon when a hero drinks a potion during a run, out of a fight. In a fight,
   // Combat calls RewardCombatService.ConsumeCombatConsumable instead.
   rpc UseRunConsumable (UseRunConsumableRequest) returns (UseRunConsumableReply);
+  // Called by Dungeon when a hero enters a run: its flasks come back to the charges of its
+  // class, once per run. A retry or a second entry into the same run changes nothing.
+  rpc RefillRunFlasks (RefillRunFlasksRequest) returns (RefillRunFlasksReply);
+}
+
+message RefillRunFlasksRequest {
+  string hero_id = 1;
+  string run_id = 2;
+  // The hero's class code as Player gives it, e.g. "mage": it decides which flasks.
+  string class_code = 3;
+}
+
+message RefillRunFlasksReply {
+  // False when this run had already refilled the hero's flasks: nothing changed.
+  bool refilled = 1;
 }
 
 message UseRunConsumableRequest {
