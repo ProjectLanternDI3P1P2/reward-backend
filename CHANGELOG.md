@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.11.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.10.0...v1.11.0) (2026-12-21)
+
+
+### Added
+
+* **reward:** add the Life and Moonlight flasks to the catalogue ([3157008](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/3157008deb0536db77944d763638662239ba12f2))
+* **reward:** give each hero Life and Moonlight flasks refilled at each run ([7ef7123](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/7ef712319e6ba5cd55ccda7636bf7904a505e65f))
+* **reward:** refill the flasks of a hero entering a run ([ce62c8a](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/ce62c8aa0b6361580f7529af392529c1b76ae1cd))
+
+
+### Fixed
+
+* **reward:** credit the shared loot of a group in stacks ([1431945](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/1431945293904b0d9bced5c2926ce9fd13c6871b))
+* **reward:** hold one stack of 32 per potion, vials in the potion slots ([698de59](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/698de5972a6307af91113fe134b8be06c6c36e7b))
+* **reward:** keep one stack per potion in the bag, 32 at most ([320137f](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/320137f6dc10fbfe9d98b3f61f52343a2d080d87))
+
 ## [1.10.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.9.0...v1.10.0) (2026-12-20)
 
 
