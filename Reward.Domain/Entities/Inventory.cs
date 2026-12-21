@@ -8,8 +8,10 @@ public sealed class Inventory
     public const int MaximumItemSlots = 40;
     public const int MaximumPotionSlots = 20;
 
-    /// <summary>The most units of a stackable item, such as a potion, in one slot.</summary>
-    public const int MaximumStackSize = 16;
+    /// <summary>
+    /// The most units of a stackable item, such as a potion, in a bag: they all go in one slot.
+    /// </summary>
+    public const int MaximumStackSize = 32;
     public Guid Id { get; set; }
     public Guid HeroId { get; set; }
     public int ItemCapacity { get; set; }
@@ -45,18 +47,32 @@ public sealed class Inventory
             throw new InventoryCapacityExceededException(slotType, capacity);
         }
 
+        // One stack per stackable item: a second one would split what it holds.
+        if (
+            itemInstance.Item.Stackable
+            && (
+                itemInstance.Quantity > MaximumStackSize
+                || ItemInstances.Any(held => held.ItemId == itemInstance.ItemId)
+            )
+        )
+        {
+            throw new InventoryCapacityExceededException(itemInstance.Item.Name, MaximumStackSize);
+        }
+
         ItemInstances.Add(itemInstance);
     }
 
     /// <summary>
-    /// Fills the stacks of the same stackable item already in the bag, which takes no slot, then
-    /// opens new ones for the rest. Returns the stacks that received something; their quantity is
-    /// what they hold in total.
+    /// Adds a stackable item to the stack the bag already holds, which takes no slot, or opens
+    /// it. Returns the stack, whose quantity is what it holds in total.
     /// </summary>
     public IReadOnlyList<ItemInstance> ReceiveInStacks(ItemInstance itemInstance)
     {
         ArgumentNullException.ThrowIfNull(itemInstance);
-        if (!itemInstance.Item.Stackable)
+        ItemInstance? held = itemInstance.Item.Stackable
+            ? ItemInstances.FirstOrDefault(held => held.ItemId == itemInstance.ItemId)
+            : null;
+        if (held is null)
         {
             Receive(itemInstance);
             return [itemInstance];
@@ -64,52 +80,17 @@ public sealed class Inventory
 
         // ponytail: a stack on sale is told by its Reserved status. No use case lists items
         // yet: the one that does must reserve the stack, or check the listings here.
-        List<ItemInstance> stacks = [];
-        foreach (
-            ItemInstance held in ItemInstances
-                .Where(held =>
-                    held.ItemId == itemInstance.ItemId
-                    && held.Status == ItemInstanceStatus.Available
-                    && held.Quantity < MaximumStackSize
-                )
-                .OrderBy(held => held.CreatedAt)
-                .ThenBy(held => held.Id)
-                .ToList()
+        if (
+            held.Status != ItemInstanceStatus.Available
+            || held.Quantity + itemInstance.Quantity > MaximumStackSize
         )
         {
-            int moved = Math.Min(MaximumStackSize - held.Quantity, itemInstance.Quantity);
-            held.Quantity += moved;
-            held.UpdatedAt = itemInstance.UpdatedAt;
-            stacks.Add(held);
-            itemInstance.Quantity -= moved;
-            if (itemInstance.Quantity == 0)
-            {
-                return stacks;
-            }
+            throw new InventoryCapacityExceededException(itemInstance.Item.Name, MaximumStackSize);
         }
 
-        while (itemInstance.Quantity > MaximumStackSize)
-        {
-            var full = new ItemInstance
-            {
-                Id = Guid.NewGuid(),
-                ItemId = itemInstance.ItemId,
-                InventoryId = itemInstance.InventoryId,
-                Item = itemInstance.Item,
-                Inventory = itemInstance.Inventory,
-                Status = itemInstance.Status,
-                Quantity = MaximumStackSize,
-                CreatedAt = itemInstance.CreatedAt,
-                UpdatedAt = itemInstance.UpdatedAt,
-            };
-            Receive(full);
-            stacks.Add(full);
-            itemInstance.Quantity -= MaximumStackSize;
-        }
-
-        Receive(itemInstance);
-        stacks.Add(itemInstance);
-        return stacks;
+        held.Quantity += itemInstance.Quantity;
+        held.UpdatedAt = itemInstance.UpdatedAt;
+        return [held];
     }
 
     /// <summary>Number of potion slots (or non-potion slots) currently occupied.</summary>
@@ -122,6 +103,7 @@ public sealed class Inventory
             ? Math.Min(PotionCapacity, MaximumPotionSlots)
             : Math.Min(ItemCapacity, MaximumItemSlots);
 
+    // Potions and vials share the potion slots.
     private static bool IsPotion(string categoryLabel) =>
-        categoryLabel.ToItemCategory() == ItemCategory.Potion;
+        categoryLabel.ToItemCategory().IsConsumable();
 }

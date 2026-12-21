@@ -12,7 +12,7 @@ namespace Reward.Test.Integration.Migrations;
 public sealed class MergeDuplicateStacksMigrationTests
 {
     [Fact]
-    public async Task Up_DuplicateStacks_GroupsThemBySixteenFromTheOldestAndKeepsTheOthers()
+    public async Task Up_DuplicateStacks_PutsThemAllInTheOldestAndKeepsTheOthers()
     {
         // Arrange a database from before the migration.
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
@@ -80,9 +80,8 @@ public sealed class MergeDuplicateStacksMigrationTests
                 new Dictionary<Guid, int>
                 {
                     [oldest.Id] = 6,
-                    [many[0].Id] = 16,
-                    [many[1].Id] = 16,
-                    [many[2].Id] = 4,
+                    // Above 32: never a lost unit.
+                    [many[0].Id] = 36,
                     [reserved.Id] = 4,
                     [firstSword.Id] = 1,
                     [secondSword.Id] = 1,
