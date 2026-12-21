@@ -1,5 +1,13 @@
 # Changelog
 
+## [11.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v10.0.0...contracts-v11.0.0) (2026-12-21)
+
+
+### Added
+
+* **reward:** give each hero Life and Moonlight flasks refilled at each run ([7ef7123](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/7ef712319e6ba5cd55ccda7636bf7904a505e65f))
+* **reward:** refill the flasks of a hero entering a run ([ce62c8a](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/ce62c8aa0b6361580f7529af392529c1b76ae1cd))
+
 ## [10.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v9.0.0...contracts-v10.0.0) (2026-12-20)
 
 
