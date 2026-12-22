@@ -41,7 +41,7 @@ public sealed class GrantEnemyLootCommandHandler(
 
         // Heroes are handled in a stable order so concurrent deliveries lock their
         // inventories in the same order.
-        IReadOnlyList<ActivityParticipant> recipients = RewardEligibilityPolicy
+        List<ActivityParticipant> recipients = RewardEligibilityPolicy
             .GetEligibleParticipants(request.Participants)
             .OrderBy(participant => participant.HeroId)
             .ToList();
@@ -228,7 +228,7 @@ public sealed class GrantEnemyLootCommandHandler(
         RewardSource source,
         ActivityParticipant recipient,
         Inventory inventory,
-        IReadOnlyList<SelectedLootItem> stacks,
+        List<SelectedLootItem> stacks,
         DateTimeOffset now
     )
     {
