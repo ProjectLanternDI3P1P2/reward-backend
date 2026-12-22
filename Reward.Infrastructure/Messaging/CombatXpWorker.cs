@@ -104,9 +104,10 @@ public sealed class CombatXpWorker(
                 .ServiceProvider.GetRequiredService<ISender>()
                 .Send<CombatXpRoll?>(command, token);
         }
-        catch (OverflowException)
+        catch (OverflowException exception)
         {
             logger.LogWarning(
+                exception,
                 "Combat {CombatId} exceeds the XP contract range",
                 command.Combat.CombatId
             );
