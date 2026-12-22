@@ -21,12 +21,12 @@ timeout 120s dotnet "${output}/Reward.Presentation.dll" --migrate
 
 expected=$(find Reward.Infrastructure/Migrations -name '*.cs' ! -name '*.Designer.cs' ! -name '*Snapshot.cs' | wc -l)
 applied=$(psql -At -c 'SELECT count(*) FROM reward."__EFMigrationsHistory"')
-test "${expected}" -gt 0
-test "${applied}" -eq "${expected}"
+[[ "${expected}" -gt 0 ]]
+[[ "${applied}" -eq "${expected}" ]]
 
 # A repeat migration must exit successfully and preserve the same history.
 timeout 120s dotnet "${output}/Reward.Presentation.dll" --migrate
-test "$(psql -At -c 'SELECT count(*) FROM reward."__EFMigrationsHistory"')" -eq "${applied}"
+[[ "$(psql -At -c 'SELECT count(*) FROM reward."__EFMigrationsHistory"')" -eq "${applied}" ]]
 
 # Migrate-only must not execute Development seeders.
 counts=$(psql -At -v ON_ERROR_STOP=1 <<'SQL'
