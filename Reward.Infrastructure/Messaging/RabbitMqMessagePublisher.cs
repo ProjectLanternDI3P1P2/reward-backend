@@ -106,11 +106,14 @@ public sealed class RabbitMqMessagePublisher(
         }
 
         // Log success only after BasicPublishAsync has received its broker confirmation.
-        logger.LogInformation(
-            "Published integration message {MessageType} with id {MessageId}",
-            message.Type,
-            message.MessageId
-        );
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Published integration message {MessageType} with id {MessageId}",
+                message.Type,
+                message.MessageId
+            );
+        }
     }
 
     private async Task DeclareChestRouteAsync(
