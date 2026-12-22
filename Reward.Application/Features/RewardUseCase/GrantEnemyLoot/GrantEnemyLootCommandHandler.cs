@@ -121,15 +121,15 @@ public sealed class GrantEnemyLootCommandHandler(
     )
     {
         var replayed = new List<GrantedHeroLoot>();
-        foreach (ActivityParticipant recipient in recipients)
+        foreach (Guid recipientId in recipients.Select(recipient => recipient.HeroId))
         {
             RewardEntity? existing = await rewardRepository.GetByKeyAsync(
-                RewardEntity.CreateKey(request.EnemyType, request.EnemyId, recipient.HeroId),
+                RewardEntity.CreateKey(request.EnemyType, request.EnemyId, recipientId),
                 cancellationToken
             );
             if (existing is not null)
             {
-                replayed.Add(AcknowledgeDuplicate(existing, request, recipient.HeroId));
+                replayed.Add(AcknowledgeDuplicate(existing, request, recipientId));
             }
         }
 
@@ -149,14 +149,14 @@ public sealed class GrantEnemyLootCommandHandler(
         );
         // Inventories are locked in hero order, like every other delivery.
         var inventories = new Dictionary<Guid, Inventory>();
-        foreach (ActivityParticipant recipient in recipients)
+        foreach (Guid recipientId in recipients.Select(recipient => recipient.HeroId))
         {
-            inventories[recipient.HeroId] = await inventoryRepository.GetByHeroIdForUpdateAsync(
-                recipient.HeroId,
+            inventories[recipientId] = await inventoryRepository.GetByHeroIdForUpdateAsync(
+                recipientId,
                 cancellationToken
             )
                 ?? throw new KeyNotFoundException(
-                    $"Inventory for hero '{recipient.HeroId}' was not found."
+                    $"Inventory for hero '{recipientId}' was not found."
                 );
         }
 
