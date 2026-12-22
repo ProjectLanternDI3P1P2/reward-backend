@@ -60,7 +60,7 @@ public sealed class RewardKpiTests
     }
 
     [Theory]
-    [MemberData(nameof(Refusals))]
+    [MemberData(nameof(Refusals), DisableDiscoveryEnumeration = true)]
     public async Task InventoryAction_Failure_IsCountedWithItsCauseAndStillThrown(
         Exception failure,
         string expectedOutcome
