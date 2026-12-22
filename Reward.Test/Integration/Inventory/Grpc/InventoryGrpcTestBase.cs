@@ -7,5 +7,9 @@ public abstract class InventoryGrpcTestBase(InventoryGrpcFixture fixture) : IAsy
 
     public ValueTask InitializeAsync() => new(Fixture.ResetAsync());
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        GC.SuppressFinalize(this);
+        return ValueTask.CompletedTask;
+    }
 }
