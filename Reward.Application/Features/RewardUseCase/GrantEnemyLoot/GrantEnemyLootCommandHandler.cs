@@ -116,7 +116,7 @@ public sealed class GrantEnemyLootCommandHandler(
     /// </summary>
     private async Task<GrantEnemyLootResult> ShareAsync(
         GrantEnemyLootCommand request,
-        IReadOnlyList<ActivityParticipant> recipients,
+        List<ActivityParticipant> recipients,
         CancellationToken cancellationToken
     )
     {
