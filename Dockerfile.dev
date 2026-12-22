@@ -3,7 +3,8 @@ ARG DOTNET_SDK_PLATFORM=linux/amd64
 FROM --platform=${DOTNET_SDK_PLATFORM} mcr.microsoft.com/dotnet/sdk:10.0 AS contracts
 WORKDIR /contracts
 COPY --from=dungeon-contracts Dungeon.Contracts Dungeon.Contracts
-RUN dotnet pack Dungeon.Contracts/Dungeon.Contracts.csproj -p:Version=9.0.0 --configuration Release --output /local-packages
+RUN dotnet pack Dungeon.Contracts/Dungeon.Contracts.csproj \
+    -p:Version=9.0.0 --configuration Release --output /local-packages
 
 FROM --platform=${DOTNET_SDK_PLATFORM} mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -18,7 +19,8 @@ COPY Reward.Test/Reward.Test.csproj Reward.Test/
 COPY --from=contracts /local-packages /local-packages
 RUN dotnet restore Reward.Presentation.slnx
 COPY . .
-RUN dotnet publish Reward.Presentation/Reward.Presentation.csproj --configuration Release --output /app/publish --no-restore
+RUN dotnet publish Reward.Presentation/Reward.Presentation.csproj \
+    --configuration Release --output /app/publish --no-restore
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 EXPOSE 8080 8081
