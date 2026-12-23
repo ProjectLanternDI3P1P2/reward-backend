@@ -31,7 +31,9 @@ public static class CombatResolutionDecoder
             || !combat.HasWon
             || combat.DungeonLevel < 1
             || combat.Floor is < 1 or > 4
-            || combat.Participants.Count == 0
+            || combat.Participants.Count is < 1 or > 4
+            || combat.PartySize is < 0 or > 4
+            || (combat.PartySize != 0 && combat.PartySize < combat.Participants.Count)
             || combat.OccurredAt is null
         )
         {
@@ -57,8 +59,8 @@ public static class CombatResolutionDecoder
             Floor = combat.Floor,
             OccurredAt = combat.OccurredAt,
             Won = combat.Won,
-            // An older Dungeon does not say how many started: the fighters are the best guess.
-            PartySize = Math.Max(combat.PartySize, combat.Participants.Count),
+            // Zero means unknown. A combat's fighters cannot establish the initial run roster.
+            PartySize = combat.PartySize,
         };
         var heroes = new HashSet<string>();
         foreach (var actor in combat.Participants)
@@ -78,7 +80,9 @@ public static class CombatResolutionDecoder
         }
 
         // A won fight with nobody standing is not one: nothing to reward.
-        return snapshot.Participants.Count == 0 ? null : new RecordCombatXpCommand(snapshot);
+        return snapshot.Participants.Count == 0
+            ? null
+            : new RecordCombatXpCommand(snapshot, combat.Participants.Count);
     }
 
     private static bool ValidId(string value) =>

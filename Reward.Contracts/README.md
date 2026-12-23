@@ -36,6 +36,9 @@ the inventory UI.
 `rewards.progression` carries a direct `Reward.Contracts.Events.V1.CombatXp`
 protobuf body on `rewards.combat-xp.v1`. Its AMQP message ID matches the outer
 `message_id`. The nested `RewardedCombat` preserves the winning encounter's
-original identifiers and participant roster. Progression credits the full
-`amount` once per hero and `combat_id`, excluding departures before the combat
-ended. A hero who fell during combat is still eligible.
+original identifiers and end time. Formula 2 lists only heroes who remained
+standing. A first-generation event does not establish whether an actor fell.
+Progression credits the net `amount` once per hero and `combat_id`, excluding
+departures before combat end. A zero `party_size` denotes unknown starting
+size. Older producers could also estimate a missing size from combatants.
+Use the run start for historical group statistics.
