@@ -8,5 +8,9 @@ public abstract class InventoryControllerTestBase(InventoryControllerFixture fix
 
     public ValueTask InitializeAsync() => new(Fixture.ResetAsync());
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        GC.SuppressFinalize(this);
+        return ValueTask.CompletedTask;
+    }
 }

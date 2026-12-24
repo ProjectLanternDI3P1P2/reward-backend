@@ -21,7 +21,11 @@ public sealed class InventoryController(ISender sender) : ControllerBase
     )
     {
         AddItemToInventoryResult result = await sender.Send<AddItemToInventoryResult>(
-            new AddItemToInventoryCommand(heroId, request.ItemId, request.IdempotencyKey),
+            new AddItemToInventoryCommand(
+                heroId,
+                request.ItemId ?? Guid.Empty,
+                request.IdempotencyKey
+            ),
             cancellationToken
         );
 
