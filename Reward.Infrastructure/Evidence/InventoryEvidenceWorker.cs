@@ -29,7 +29,12 @@ public sealed class InventoryEvidenceWorker(
 
     protected override Task ExecuteAsync(CancellationToken token) =>
         Task.WhenAll(
-            settings.PublishInventoryFacts ? ConnectAsync(PublishAsync, token) : Task.CompletedTask,
+            settings.PublishInventoryFacts
+                ? ConnectAsync((channel, ct) => PublishAsync(channel, false, ct), token)
+                : Task.CompletedTask,
+            settings.PublishContextFacts
+                ? ConnectAsync((channel, ct) => PublishAsync(channel, true, ct), token)
+                : Task.CompletedTask,
             settings.ConsumeRunClosures ? ConnectAsync(SubscribeAsync, token) : Task.CompletedTask
         );
 
@@ -60,72 +65,103 @@ public sealed class InventoryEvidenceWorker(
             }
             catch (Exception e) when (!token.IsCancellationRequested)
             {
-                logger.LogWarning(e, "Reward inventory evidence delivery interrupted, retrying");
+                logger.LogWarning(e, "Reward evidence delivery interrupted, retrying");
                 await Task.Delay(TimeSpan.FromSeconds(5), token);
             }
         }
     }
 
+    private const string PendingInventory = """
+        SELECT id AS "Id",transaction_id AS "Transaction",run_id AS "ScopeId",hero_id AS "Hero",player_id AS "Player",
+               occurred_at AS "At",body::text AS "Body",kind AS "Kind" FROM inventory_evidence WHERE published_at IS NULL
+        ORDER BY attempts,occurred_at,id FOR UPDATE SKIP LOCKED LIMIT 1
+        """;
+
+    private const string PendingContext = """
+        SELECT id AS "Id",transaction_id AS "Transaction",correlation_id AS "ScopeId",NULL::uuid AS "Hero",NULL::uuid AS "Player",
+               occurred_at AS "At",body::text AS "Body",kind AS "Kind" FROM reward_context_evidence WHERE published_at IS NULL
+        ORDER BY attempts,occurred_at,id FOR UPDATE SKIP LOCKED LIMIT 1
+        """;
+
     private sealed record Pending(
         Guid Id,
         Guid Transaction,
-        Guid Run,
-        Guid Hero,
-        Guid Player,
+        Guid ScopeId,
+        Guid? Hero,
+        Guid? Player,
         DateTimeOffset At,
-        string Body
-    );
+        string Body,
+        string Kind
+    )
+    {
+        public GameEventEnvelope Envelope()
+        {
+            var envelope = new GameEventEnvelope
+            {
+                EnvelopeVersion = 1,
+                MessageId = Id.ToString(),
+                TransactionId = Transaction.ToString(),
+                ProducerSquad = 4,
+                EventVersion = 1,
+                OccurredAt = Timestamp.FromDateTimeOffset(At),
+            };
+            if (Hero is { } hero && Player is { } player)
+            {
+                envelope.EventType = "rewards.evidence-batch";
+                envelope.EvidenceBatch = new EvidenceBatch
+                {
+                    RunId = ScopeId.ToString(),
+                    HeroId = hero.ToString(),
+                    PlayerId = player.ToString(),
+                    RecordsJson = "[" + Body + "]",
+                };
+            }
+            else
+            {
+                envelope.EventType = Kind switch
+                {
+                    "R09" => "rewards.item-catalog-published",
+                    "R11" => "rewards.wallet-entry-posted",
+                    _ => throw new InvalidOperationException("Unsupported reward context"),
+                };
+                envelope.CorrelationId = ScopeId.ToString();
+                envelope.ContextRecord = new ContextRecord { RecordJson = Body };
+            }
+            return envelope;
+        }
+    }
 
-    private async Task PublishAsync(IChannel channel, CancellationToken token)
+    private async Task PublishAsync(IChannel channel, bool context, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
         {
-            if (!await PublishOneAsync(channel, token))
+            if (!await PublishOneAsync(channel, context, token))
                 await Task.Delay(TimeSpan.FromMilliseconds(500), token);
         }
     }
 
-    private async Task<bool> PublishOneAsync(IChannel channel, CancellationToken token)
+    private async Task<bool> PublishOneAsync(
+        IChannel channel,
+        bool context,
+        CancellationToken token
+    )
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync(token);
         var row = await db
-            .Database.SqlQueryRaw<Pending>(
-                """
-                SELECT id AS "Id",transaction_id AS "Transaction",run_id AS "Run",hero_id AS "Hero",player_id AS "Player",
-                       occurred_at AS "At",body::text AS "Body" FROM inventory_evidence WHERE published_at IS NULL
-                ORDER BY attempts,occurred_at,id FOR UPDATE SKIP LOCKED LIMIT 1
-                """
-            )
+            .Database.SqlQueryRaw<Pending>(context ? PendingContext : PendingInventory)
             .SingleOrDefaultAsync(token);
         if (row == null)
             return false;
-        var batch = new EvidenceBatch
-        {
-            RunId = row.Run.ToString(),
-            HeroId = row.Hero.ToString(),
-            PlayerId = row.Player.ToString(),
-            RecordsJson = "[" + row.Body + "]",
-        };
-        var envelope = new GameEventEnvelope
-        {
-            EnvelopeVersion = 1,
-            MessageId = row.Id.ToString(),
-            TransactionId = row.Transaction.ToString(),
-            ProducerSquad = 4,
-            EventType = "rewards.evidence-batch",
-            EventVersion = 1,
-            OccurredAt = Timestamp.FromDateTimeOffset(row.At),
-            EvidenceBatch = batch,
-        };
+        var envelope = row.Envelope();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         try
         {
             await channel.BasicPublishAsync(
                 settings.ExchangeName,
-                RoutingKey,
+                envelope.EventType + ".v1",
                 mandatory: true,
                 basicProperties: new BasicProperties
                 {
@@ -140,14 +176,20 @@ public sealed class InventoryEvidenceWorker(
         catch (Exception) when (!token.IsCancellationRequested)
         {
             await db.Database.ExecuteSqlAsync(
-                $"UPDATE inventory_evidence SET attempts=attempts+1 WHERE id={row.Id}",
+                context
+                    ? (FormattableString)
+                        $"UPDATE reward_context_evidence SET attempts=attempts+1 WHERE id={row.Id}"
+                    : $"UPDATE inventory_evidence SET attempts=attempts+1 WHERE id={row.Id}",
                 token
             );
             await tx.CommitAsync(token);
             throw;
         }
         await db.Database.ExecuteSqlAsync(
-            $"UPDATE inventory_evidence SET published_at={clock.UtcNow} WHERE id={row.Id}",
+            context
+                ? (FormattableString)
+                    $"UPDATE reward_context_evidence SET published_at={clock.UtcNow} WHERE id={row.Id}"
+                : $"UPDATE inventory_evidence SET published_at={clock.UtcNow} WHERE id={row.Id}",
             token
         );
         await tx.CommitAsync(token);

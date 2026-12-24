@@ -45,7 +45,8 @@ La livraison peut se répéter et les messages peuvent arriver dans le désordre
 Le consommateur déduplique par `message_id`, retient la dernière révision et
 vérifie la continuité des séquences avant de certifier un succès à zéro.
 Le journal conserve les faits après publication. Il n’existe aucune reprise
-rétroactive des anciens runs. La version 1 du catalogue désigne le format de
-référence actuel. Les valeurs utiles sont figées dans les faits.
+rétroactive des anciens runs. La version 1 du catalogue est réservée aux
+faits historiques. Le [catalogue R09](economy-evidence.md) identifie les nouvelles
+versions et les rattache à R02, R06, R07 et R08 dès la première publication.
 
 Voir les [réglages RabbitMQ](deployment-configuration.md#preuves-dinventaire).

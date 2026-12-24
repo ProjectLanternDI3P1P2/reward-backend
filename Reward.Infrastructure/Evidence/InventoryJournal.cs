@@ -180,6 +180,7 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
                 SnapshotId = Guid.NewGuid(),
                 Revision = 1,
                 EffectiveAt = at,
+                ClassCode = refill.ClassCode.ToLowerInvariant(),
                 AllowedSlots = slots.Select(x => x.Slot),
                 Slots = slots,
                 Complete = slots.Count(x => x.InstanceId.HasValue) == equipped.Count
@@ -259,7 +260,6 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
                 Slots = slots,
                 IsWeapon = item.Item.Category.Label.TryToItemCategory()?.IsWeapon(),
                 Rarity = rarity.ToLowerInvariant(),
-                CatalogVersion = 1,
             },
             at,
             token
@@ -402,7 +402,6 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
                 origin.Distribution,
                 Rarity = item.Rarity.Label.ToLowerInvariant(),
                 Category = item.Category.Label.ToLowerInvariant(),
-                CatalogVersion = 1,
                 AcquisitionKind = "loot",
                 GrantSeq = seq,
             },

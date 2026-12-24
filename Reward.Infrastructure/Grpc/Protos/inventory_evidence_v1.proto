@@ -12,11 +12,14 @@ message GameEventEnvelope {
   string event_type = 5;
   uint32 event_version = 6;
   google.protobuf.Timestamp occurred_at = 7;
+  optional string correlation_id = 8;
   oneof payload {
     DungeonRunEnded dungeon_run_ended = 22;
     EvidenceBatch evidence_batch = 38;
+    ContextRecord context_record = 39;
   }
 }
+message ContextRecord { string record_json = 1; }
 message EvidenceBatch {
   string run_id = 1;
   string hero_id = 2;

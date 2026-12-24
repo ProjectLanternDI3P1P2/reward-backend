@@ -132,6 +132,8 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
     {
         var flask = await StartAsync();
         var initial = (await FactsAsync("R08")).Single();
+        initial.GetProperty("class_code").GetString().Should().Be("warrior");
+        initial.GetProperty("catalog_version").GetInt64().Should().BeGreaterThan(1);
         initial.GetProperty("slots").GetArrayLength().Should().Be(5);
         var stack = (await FactsAsync("R15")).Single().GetProperty("stacks")[0];
         stack.GetProperty("after").GetInt32().Should().Be(4);

@@ -63,6 +63,30 @@ SELECT count(*) AS pending, min(occurred_at) AS oldest, max(attempts) AS max_att
 FROM inventory_evidence WHERE published_at IS NULL;
 ```
 
+### Catalogue et portefeuilles
+
+Installer la migration `20261224133617_RewardContext` et le lecteur Leaderboard
+du lot D avant d’activer `RabbitMq__PublishContextFacts=true`. Ce canal indépendant
+publie `rewards.item-catalog-published.v1` et `rewards.wallet-entry-posted.v1`
+sur `RabbitMq__ExchangeName=rewards.events`. Vérifier que la file brute de
+Leaderboard reçoit ces deux routes. Limiter l’accès à cette file et au journal
+aux services autorisés à lire les soldes privés.
+
+La valeur par défaut est `false`. Suspendre la publication conserve les faits
+en attente avec leur identifiant original. Une descente de migration efface
+ce journal et les métadonnées des transactions. Préférer une désactivation
+du canal et sauvegarder les données avant toute descente.
+
+Contrôler le retard sans afficher de données de portefeuille.
+
+```sql
+SELECT kind, count(*) AS pending, min(occurred_at) AS oldest, max(attempts) AS max_attempts
+FROM reward_context_evidence WHERE published_at IS NULL GROUP BY kind;
+```
+
+Le [contrat R09, R11 et R10](economy-evidence.md) décrit les mesures, les versions
+et les règles d’accès.
+
 ### XP de combat
 
 Le processus de calcul et d’envoi de l’XP utilise la connexion RabbitMQ commune

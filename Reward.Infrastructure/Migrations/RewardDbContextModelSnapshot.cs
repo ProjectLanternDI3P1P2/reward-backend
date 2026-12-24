@@ -1627,6 +1627,18 @@ namespace Reward.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("operation_key");
 
+                    b.Property<Guid?>("ReversalOf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_of");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("TransactionSource")
+                        .HasColumnType("text")
+                        .HasColumnName("transaction_source");
+
                     b.Property<Guid?>("WalletHoldId")
                         .HasColumnType("uuid")
                         .HasColumnName("wallet_hold_id");

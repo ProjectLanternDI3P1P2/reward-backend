@@ -14,6 +14,9 @@ public sealed class WalletLedgerEntryConfiguration : IEntityTypeConfiguration<Wa
         builder.Property(x => x.WalletHoldId).HasColumnName("wallet_hold_id");
         builder.Property(x => x.Delta).HasColumnName("delta").HasPrecision(18, 2);
         builder.Property(x => x.OperationKey).HasColumnName("operation_key");
+        builder.Property(x => x.TransactionSource).HasColumnName("transaction_source");
+        builder.Property(x => x.SourceId).HasColumnName("source_id");
+        builder.Property(x => x.ReversalOf).HasColumnName("reversal_of");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder
             .HasOne(x => x.Wallet)
