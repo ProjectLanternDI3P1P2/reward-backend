@@ -37,12 +37,16 @@ public sealed class RecordCombatXpCommandHandler(
             Combat = combat,
             Amount = CombatXpFormula.ForParty(
                 CombatXpFormula.Draw(combat.DungeonLevel, combat.Floor, random),
-                combat.PartySize
+                // Legacy Dungeon messages omit the starting size. Keep using the number of
+                // fighters for the draw only, before KOs are removed from the recipient list.
+                combat.PartySize == 0
+                    ? request.FighterCount
+                    : combat.PartySize
             ),
             FormulaVersion = CombatXpFormula.Version,
         };
 
-        // Preserve the entire winning roster and encounter, including the original timestamp.
+        // Freeze the recipient list and encounter, including the original timestamp.
         // Neither the loot system nor subsequent player state participates in a replay.
         var roll = new CombatXpRoll
         {

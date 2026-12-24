@@ -19,11 +19,16 @@ unique (`AwardUniqueGroupReward`), le butin d'ennemi et l'XP passent par elle ou
   est celle du départ. La version de formule passe à **2** (`formula_version`).
 - L'événement `rewards.combat-xp.v1` porte le montant **déjà réduit**, identique pour chaque héros
   de la liste `combat.participants`, qui ne contient plus que les héros **debout** à la fin du
-  combat. Les consommateurs n'ont rien à recalculer ni à filtrer. `combat.party_size` dit pourquoi le
-  montant est ce qu'il est.
-- Un message d'un Dungeon plus ancien (sans `party_size` ni `knocked_out`) se lit comme avant : tous
-  debout, taille du groupe = nombre de combattants. Un combat gagné où personne n'est debout n'est
-  pas récompensé.
+  combat. Progression vérifie aussi les départs antérieurs à la fin du combat.
+  Elle applique le montant tel quel aux bénéficiaires retenus.
+- Si Dungeon omet `party_size`, Reward garde zéro pour signaler une taille inconnue.
+  Le calcul de la réduction continue à utiliser le nombre de combattants avant
+  exclusion des KO. Tout effectif initial renseigné doit être compris entre le
+  nombre de combattants et quatre. Un combat gagné sans survivant ne donne aucune XP.
+- Pour les statistiques de groupe, rapprocher `run_id` et `game_session_id` du
+  départ de donjon. Les anciens tirages pouvaient contenir un effectif estimé.
+  Un rejeu reprend les octets du premier tirage sans modifier le montant ni la liste.
+  La formule 1 ne permet pas de déduire le statut KO des bénéficiaires.
 
 ## Butin d'un ennemi ou d'un boss
 

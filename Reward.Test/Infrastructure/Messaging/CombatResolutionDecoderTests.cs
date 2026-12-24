@@ -32,6 +32,9 @@ public sealed class CombatResolutionDecoderTests
             x => x.DungeonLevel = 0,
             x => x.Floor = 0,
             x => x.Floor = 5,
+            x => x.PartySize = -1,
+            x => x.PartySize = 1,
+            x => x.PartySize = 5,
             x => x.Participants.Clear(),
             x => x.OccurredAt = null,
             x => x.OccurredAt.Nanos = -1,
@@ -75,13 +78,14 @@ public sealed class CombatResolutionDecoderTests
     }
 
     [Fact]
-    public void Decode_WithoutAPartySize_GuessesFromTheFighters()
+    public void Decode_WithoutAPartySize_KeepsTheFighterCountSeparateFromTheStartingSize()
     {
         CombatResolved input = CombatFixture.Victory();
 
         var command = CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId);
 
-        command!.Combat.PartySize.Should().Be(2);
+        command!.Combat.PartySize.Should().Be(0);
+        command.FighterCount.Should().Be(2);
     }
 
     [Fact]

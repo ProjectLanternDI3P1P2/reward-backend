@@ -27,7 +27,8 @@ message RewardedCombat {
   repeated RewardedParticipant participants = 8;
   optional bool won = 9; // Required and true for every combat XP event.
   // Heroes the run started with, ghosts included. The amount of the event already carries the
-  // group malus (formula version 2); this tells why. 0 in events of formula version 1.
+  // group malus (formula version 2). Zero means unknown, including version 1 and
+  // new rolls from older Dungeon messages. Use the run start for historical group size.
   int32 party_size = 10;
 }
 

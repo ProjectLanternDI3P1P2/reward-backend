@@ -25,6 +25,7 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
     public async Task ConcurrentRedelivery_PreservesTheFirstRollAndItsOriginalRoster()
     {
         var victory = CombatFixture.Victory();
+        victory.PartySize = 2;
         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => RecordAsync(victory)));
         results.Select(x => x!.MessageId).Distinct().Should().ContainSingle();
         var original = results[0]!;
@@ -44,11 +45,27 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
         output.Amount.Should().Be(original.Amount);
         output.FormulaVersion.Should().Be(original.FormulaVersion);
         output.MessageId.Should().Be(original.MessageId.ToString());
-        // Everything the fight said is kept as it came; the event only adds the size of the party.
-        output.Combat.PartySize.Should().Be(2);
-        var original2 = output.Combat.Clone();
-        original2.PartySize = 0;
-        original2.ToByteArray().Should().Equal(victory.ToByteArray());
+        output.Combat.ToByteArray().Should().Equal(victory.ToByteArray());
+    }
+
+    [Fact]
+    public async Task MissingPartySize_PreservesUnknownAndUsesAllFightersForTheMalus()
+    {
+        var victory = CombatFixture.Victory();
+        victory.Participants[1].KnockedOut = true;
+
+        var roll = await RecordAsync(victory);
+        var result = CombatXp.Parser.ParseFrom(roll!.Payload);
+
+        result.Combat.Participants.Should().ContainSingle();
+        result.Combat.PartySize.Should().Be(0);
+        result.Amount.Should().BeInRange(354, 532);
+        result.Combat.MessageId.Should().Be(victory.MessageId);
+        result.Combat.OccurredAt.Should().Be(victory.OccurredAt);
+
+        // A redelivery with a newer representation cannot rewrite historical evidence.
+        victory.PartySize = 3;
+        (await RecordAsync(victory))!.Payload.Should().Equal(roll.Payload);
     }
 
     [Fact]
