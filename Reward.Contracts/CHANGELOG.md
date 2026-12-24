@@ -1,5 +1,21 @@
 # Changelog
 
+## [12.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v11.0.0...contracts-v12.0.0) (2026-12-24)
+
+
+### Added
+
+* **progression:** confirmer durablement le traitement des victoires ([fb51613](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/fb51613b0744c8f9bffbee3ff8958a2a5c24a9f9))
+* **reward:** journaliser les mouvements d’inventaire et les bilans du lot C ([542d1be](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/542d1becc112e1e57016879a576533f1ebe0c9d2))
+* **reward:** persist and confirm each accepted victory for Combat ([6800ca6](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/6800ca62797239246eaffac7198b6d5dc3c8fd34))
+* **rewards:** record run inventory evidence and publish revisioned closures ([c55ee02](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/c55ee0203bcd22c7066d5b1b0612a20bd2b626bf))
+
+
+### Fixed
+
+* **reward:** preserve unknown starting party size for combat XP (lot A) ([5fee055](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/5fee055f34e41e4909a4c2bff97f5528ae96b808))
+* **reward:** preserve unknown starting party size in combat XP events ([a9c24e4](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/a9c24e4dec4632e1c0d48f95a6b8f7b6d81f0a88))
+
 ## [11.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v10.0.0...contracts-v11.0.0) (2026-12-21)
 
 
