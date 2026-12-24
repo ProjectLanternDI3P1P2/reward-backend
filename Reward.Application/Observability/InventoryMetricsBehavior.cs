@@ -67,18 +67,6 @@ public sealed class InventoryMetricsBehavior<TRequest, TResponse>(RewardMetrics 
             _ => MetricValues.Outcome.Success,
         };
 
-    private static string? ActionOf(TRequest request) =>
-        request switch
-        {
-            EquipItemCommand => "equip",
-            UnequipItemCommand => "unequip",
-            RemoveItemFromInventoryCommand => "remove",
-            ConsumeConsumableCommand => "consume",
-            AddItemToInventoryCommand => "add",
-            ClaimChestContentsCommand => "claim_chest",
-            _ => null,
-        };
-
     // Order matters: the capacity refusal is a DomainException with its own KPI.
     private static string OutcomeOf(Exception exception) =>
         exception switch
@@ -89,5 +77,17 @@ public sealed class InventoryMetricsBehavior<TRequest, TResponse>(RewardMetrics 
             UnauthorizedException => MetricValues.Outcome.Unauthorized,
             ExternalServiceUnavailableException => MetricValues.Outcome.DependencyUnavailable,
             _ => MetricValues.Outcome.Error,
+        };
+
+    private static string? ActionOf(TRequest request) =>
+        request switch
+        {
+            EquipItemCommand => "equip",
+            UnequipItemCommand => "unequip",
+            RemoveItemFromInventoryCommand => "remove",
+            ConsumeConsumableCommand => "consume",
+            AddItemToInventoryCommand => "add",
+            ClaimChestContentsCommand => "claim_chest",
+            _ => null,
         };
 }

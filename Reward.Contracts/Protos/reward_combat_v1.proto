@@ -107,10 +107,17 @@ message ConsumeCombatConsumableRequest {
   string run_item_id = 3;
   // Globally unique operation key. Retry the same request with the same key.
   string idempotency_key = 4;
+  // For a recorded command, both IDs name the same action, even on retries.
+  optional string combat_id = 5;
+  optional string use_id = 6;
+  optional string action_id = 7;
+  optional string player_id = 8;
 }
 
 message ConsumeCombatConsumableReply {
   string run_item_id = 1;
   // The quantity immediately after the original use, even on a later retry.
   int32 remaining_quantity = 2;
+  string use_id = 3;
+  google.protobuf.Timestamp applied_at = 4;
 }

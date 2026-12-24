@@ -6,7 +6,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Migrations/Economy/*.sql" />
     <!-- Mirror Dungeon.Contracts/Protos until the multiplayer contract is published. -->
+    <Protobuf Include="Grpc/Protos/inventory_evidence_v1.proto" GrpcServices="None" />
     <Protobuf Include="Grpc/Protos/combat_resolved_v1.proto" GrpcServices="None" />
     <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
     <PackageReference Include="Google.Protobuf" Version="3.37.0" />

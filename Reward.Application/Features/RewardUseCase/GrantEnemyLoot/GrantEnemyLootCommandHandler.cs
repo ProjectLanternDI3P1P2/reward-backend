@@ -41,7 +41,7 @@ public sealed class GrantEnemyLootCommandHandler(
 
         // Heroes are handled in a stable order so concurrent deliveries lock their
         // inventories in the same order.
-        IReadOnlyList<ActivityParticipant> recipients = RewardEligibilityPolicy
+        List<ActivityParticipant> recipients = RewardEligibilityPolicy
             .GetEligibleParticipants(request.Participants)
             .OrderBy(participant => participant.HeroId)
             .ToList();
@@ -116,20 +116,20 @@ public sealed class GrantEnemyLootCommandHandler(
     /// </summary>
     private async Task<GrantEnemyLootResult> ShareAsync(
         GrantEnemyLootCommand request,
-        IReadOnlyList<ActivityParticipant> recipients,
+        List<ActivityParticipant> recipients,
         CancellationToken cancellationToken
     )
     {
         var replayed = new List<GrantedHeroLoot>();
-        foreach (ActivityParticipant recipient in recipients)
+        foreach (Guid recipientId in recipients.Select(recipient => recipient.HeroId))
         {
             RewardEntity? existing = await rewardRepository.GetByKeyAsync(
-                RewardEntity.CreateKey(request.EnemyType, request.EnemyId, recipient.HeroId),
+                RewardEntity.CreateKey(request.EnemyType, request.EnemyId, recipientId),
                 cancellationToken
             );
             if (existing is not null)
             {
-                replayed.Add(AcknowledgeDuplicate(existing, request, recipient.HeroId));
+                replayed.Add(AcknowledgeDuplicate(existing, request, recipientId));
             }
         }
 
@@ -149,14 +149,14 @@ public sealed class GrantEnemyLootCommandHandler(
         );
         // Inventories are locked in hero order, like every other delivery.
         var inventories = new Dictionary<Guid, Inventory>();
-        foreach (ActivityParticipant recipient in recipients)
+        foreach (Guid recipientId in recipients.Select(recipient => recipient.HeroId))
         {
-            inventories[recipient.HeroId] = await inventoryRepository.GetByHeroIdForUpdateAsync(
-                recipient.HeroId,
+            inventories[recipientId] = await inventoryRepository.GetByHeroIdForUpdateAsync(
+                recipientId,
                 cancellationToken
             )
                 ?? throw new KeyNotFoundException(
-                    $"Inventory for hero '{recipient.HeroId}' was not found."
+                    $"Inventory for hero '{recipientId}' was not found."
                 );
         }
 
@@ -228,7 +228,7 @@ public sealed class GrantEnemyLootCommandHandler(
         RewardSource source,
         ActivityParticipant recipient,
         Inventory inventory,
-        IReadOnlyList<SelectedLootItem> stacks,
+        List<SelectedLootItem> stacks,
         DateTimeOffset now
     )
     {

@@ -23,5 +23,11 @@ public sealed class CombatXpRollRepository(RewardDbContext db) : ICombatXpRollRe
             .SingleOrDefaultAsync(x => x.CombatId == combatId, cancellationToken);
     }
 
+    public Task<bool> IsConfirmedAsync(Guid combatId, CancellationToken cancellationToken) =>
+        db.CombatRewardConfirmations.AnyAsync(x => x.CombatId == combatId, cancellationToken);
+
+    public void AddConfirmation(CombatRewardConfirmation confirmation) =>
+        db.CombatRewardConfirmations.Add(confirmation);
+
     public void Add(CombatXpRoll roll) => db.CombatXpRolls.Add(roll);
 }

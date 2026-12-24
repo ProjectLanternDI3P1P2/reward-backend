@@ -34,19 +34,69 @@ les acquittements manuels après traitement et dédupliquer les messages. La pol
 locale des files quorum limite les redélivrances à 5, puis dead-letter ; les messages
 expirent après 7 jours. La DLQ conserve les messages sans expiration automatique.
 
+### Preuves d’inventaire
+
+Appliquer la migration `20261224015500_InventoryEvidence` avant la première
+commande de la nouvelle version. Le stockage des faits et des reçus reste
+actif lorsque le transport est arrêté. Les deux options de transport sont
+indépendantes et désactivées par défaut.
+
+| Option | Exchange | Routage et file |
+| --- | --- | --- |
+| `RabbitMq__PublishInventoryFacts=true` | `RabbitMq__ExchangeName=rewards.events` | `rewards.evidence-batch.v1` vers Leaderboard |
+| `RabbitMq__ConsumeRunClosures=true` | `dungeon.events` | `dungeon.dungeon-run-ended.v1` vers `RabbitMq__RunClosureQueueName=reward.dungeon-run-ended` |
+
+Préparer la file dédiée, son routage et sa file de rejet avant activation.
+Le compte Reward lit les clôtures et publie sur `rewards.events` avec les
+paramètres communs. Garder `RabbitMq__Enabled=false` si le transport historique
+des objets reste désactivé. Les formats sont documentés dans le
+[contrat d’inventaire](inventory-evidence.md).
+
+Le consommateur acquitte après validation et commit. Une enveloppe invalide
+ou une attribution contradictoire part en rejet. Une interruption avant le
+commit laisse le message à relivrer. Une publication non routée ou sans
+confirmation reste en attente avec le même identifiant. Pour suivre le retard
+de publication en lecture seule, exécuter la requête suivante.
+
+```sql
+SELECT count(*) AS pending, min(occurred_at) AS oldest, max(attempts) AS max_attempts
+FROM inventory_evidence WHERE published_at IS NULL;
+```
+
+### Catalogue et portefeuilles
+
+Installer la migration `20261224133617_RewardContext` et le lecteur Leaderboard
+du lot D avant d’activer `RabbitMq__PublishContextFacts=true`. Ce canal indépendant
+publie `rewards.item-catalog-published.v1` et `rewards.wallet-entry-posted.v1`
+sur `RabbitMq__ExchangeName=rewards.events`. Vérifier que la file brute de
+Leaderboard reçoit ces deux routes. Limiter l’accès à cette file et au journal
+aux services autorisés à lire les soldes privés.
+
+La valeur par défaut est `false`. Suspendre la publication conserve les faits
+en attente avec leur identifiant original. Une descente de migration efface
+ce journal et les métadonnées des transactions. Préférer une désactivation
+du canal et sauvegarder les données avant toute descente.
+
+Contrôler le retard sans afficher de données de portefeuille.
+
+```sql
+SELECT kind, count(*) AS pending, min(occurred_at) AS oldest, max(attempts) AS max_attempts
+FROM reward_context_evidence WHERE published_at IS NULL GROUP BY kind;
+```
+
+Le [contrat R09, R11 et R10](economy-evidence.md) décrit les mesures, les versions
+et les règles d’accès.
+
 ### XP de combat
 
 Le processus de calcul et d’envoi de l’XP utilise la connexion RabbitMQ commune
 et son propre interrupteur `RabbitMq__ConsumeCombatXp` (désactivé par défaut).
 Le réglage `RabbitMq__Enabled` des objets peut rester désactivé.
 
-1. Publier `Dungeon.Contracts` 9.0.0 pour la compilation de Reward puis
-   `Reward.Contracts` 7.0.0 pour Progression. La version 6.0.0 prévue par
-   [la PR de publication de l’inventaire](https://github.com/ProjectLanternDI3P1P2/reward-backend/pull/83)
-   précède l’ajout de l’XP. Vérifier la présence de `reward_combat_xp_v1.proto`
-   dans le package consommé par Progression. Les clés de routage restent en v1.
-2. Appliquer la migration `AddCombatXpRoll`. Provisionner dans le même vhost
-   les deux routes durables ci-dessous avant d’activer les producteurs.
+1. Le schéma d’entrée est repris dans `Reward.Infrastructure/Grpc/Protos/combat_resolved_v1.proto`.
+   Conserver ses numéros de champ synchronisés avec le contrat Dungeon.
+2. Appliquer les migrations `AddCombatXpRoll` et `CombatRewardConfirmations`.
+   Provisionner dans le même vhost les trois routes durables ci-dessous avant activation.
 3. Donner au compte Reward le droit de lire sa file et d’écrire dans
    `rewards.progression`. Activer `RabbitMq__ConsumeCombatXp=true`.
 
@@ -54,13 +104,29 @@ Le réglage `RabbitMq__Enabled` des objets peut rester désactivé.
 | --- | --- | --- | --- |
 | Entrée de Dungeon | `dungeon.progression` | `dungeon.combat-resolved.v1` | `RabbitMq__CombatResolvedQueueName=reward.combat-resolved` |
 | Sortie vers Progression | `rewards.progression` | `rewards.combat-xp.v1` | `RabbitMq__CombatXpExchangeName=rewards.progression` |
+| Confirmation vers Combat | `rewards.progression` | `rewards.combat-confirmed.v1` | `RabbitMq__CombatXpExchangeName=rewards.progression` |
 
-Chaque corps est un Protobuf direct. Le champ `message_id` correspond à la
-propriété AMQP du même nom. Les messages invalides sont rejetés sans remise en
+Chaque corps est un Protobuf direct. La propriété AMQP `message_id` reprend
+`rewards_confirmation_id` pour la confirmation et `message_id` pour les autres flux.
+Les messages invalides sont rejetés sans remise en
 file. Les victoires sont acquittées après la transaction PostgreSQL. Une ligne
 `combat_xp_roll` dont `published_at_utc` reste nul attend la confirmation du
 broker. Vérifier la file de destination et ses liaisons en cas de retard.
 Le redémarrage du processus reprend automatiquement ces envois.
+
+### Confirmation des victoires pour Combat
+
+Provisionner la file durable `combat.reward-confirmation` et sa liaison avant
+d’activer `RabbitMq__PublishCombatConfirmations=true`. Le processus de publication lit
+les décisions déjà enregistrées, même après un redémarrage. Le réglage est
+désactivé par défaut et indépendant du processus d’envoi de l’XP.
+
+Le processus de calcul enregistre une ligne par victoire dans
+`combat_reward_confirmations`, dans la transaction du tirage ou de la
+décision sans bénéficiaire. Un échec du tirage annule la confirmation. Si
+`PublishedAt` reste nul, contrôler les liaisons et les droits du compte
+Reward. Les tentatives reprennent le même identifiant et les mêmes octets.
+Les tirages antérieurs à cette migration restent sans confirmation.
 
 ## Autres paramètres fournis par Compose
 

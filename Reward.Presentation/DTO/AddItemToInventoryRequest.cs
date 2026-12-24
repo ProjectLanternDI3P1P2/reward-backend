@@ -1,3 +1,3 @@
 namespace Reward.Presentation.DTO;
 
-public sealed record AddItemToInventoryRequest(Guid ItemId, string IdempotencyKey);
+public sealed record AddItemToInventoryRequest(Guid? ItemId, string IdempotencyKey);

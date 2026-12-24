@@ -1,11 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FluentAssertions;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Reward.Application.Features.InventoryUseCase.RefillRunFlasks;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
 using Reward.Infrastructure.Persistence;
+using Reward.Infrastructure.Persistence.Seeding;
 using InventoryEntity = Reward.Domain.Entities.Inventory;
 
 namespace Reward.Test.Integration.Inventory.Controllers;
@@ -14,6 +18,78 @@ public sealed class EquipItemIntegrationTests(InventoryControllerFixture fixture
     : InventoryControllerTestBase(fixture)
 {
     private static readonly Guid WarriorHeroId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    [Fact]
+    public async Task Swapping_both_hands_is_one_change_and_the_next_run_captures_both_slots()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        await DataSeeder.SeedCatalogueAsync(db, token);
+        var blade = await SeedItemAsync("SWORD", "RIGHT_HAND", isEquipped: true);
+        var shield = await SeedItemAsync("SHIELD", "LEFT_HAND", isEquipped: true);
+        var greatsword = await SeedItemAsync("TWO_HANDED_SWORD", "RIGHT_HAND");
+        Guid player = Guid.NewGuid(),
+            run = Guid.NewGuid(),
+            nextRun = Guid.NewGuid();
+        async Task<bool> Start(Guid id)
+        {
+            await using var commands = Fixture.Services.CreateAsyncScope();
+            return await commands
+                .ServiceProvider.GetRequiredService<ISender>()
+                .Send<bool>(
+                    new RefillRunFlasksCommand(WarriorHeroId, id, "warrior", player),
+                    token
+                );
+        }
+        (await Start(run)).Should().BeTrue();
+        var response = await Fixture.HttpClient.PutAsJsonAsync(
+            $"/api/rewards/v1/heroes/{WarriorHeroId}/inventory/items/{greatsword.ItemInstanceId}/equipment",
+            new EquipItemRequest(greatsword.SlotId),
+            token
+        );
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var operation = await db
+            .Database.SqlQueryRaw<string>(
+                """
+                SELECT body::text AS "Value" FROM inventory_evidence WHERE kind='R06'
+                """
+            )
+            .SingleAsync(token);
+        var change = JsonSerializer.Deserialize<JsonElement>(operation);
+        change.GetProperty("is_weapon").GetBoolean().Should().BeTrue();
+        var hands = change.GetProperty("slots").EnumerateArray().ToArray();
+        hands
+            .Select(slot => slot.GetProperty("before_id").GetGuid())
+            .Should()
+            .BeEquivalentTo([blade.ItemInstanceId, shield.ItemInstanceId]);
+        hands
+            .Should()
+            .OnlyContain(slot =>
+                slot.GetProperty("after_id").GetGuid() == greatsword.ItemInstanceId
+            );
+        (await Start(nextRun)).Should().BeTrue();
+        (await Start(run)).Should().BeFalse();
+        var snapshot = await db
+            .Database.SqlQuery<string>(
+                $"""
+                SELECT body::text AS "Value" FROM inventory_evidence WHERE kind='R08' AND run_id={nextRun}
+                """
+            )
+            .SingleAsync(token);
+        var occupied = JsonSerializer
+            .Deserialize<JsonElement>(snapshot)
+            .GetProperty("slots")
+            .EnumerateArray()
+            .Where(s => s.TryGetProperty("instance_id", out _))
+            .ToArray();
+        occupied
+            .Should()
+            .HaveCount(2)
+            .And.OnlyContain(s =>
+                s.GetProperty("instance_id").GetGuid() == greatsword.ItemInstanceId
+            );
+    }
 
     [Fact]
     public async Task EquipItem_WhenEligible_ReplacesTheExistingEquipment()

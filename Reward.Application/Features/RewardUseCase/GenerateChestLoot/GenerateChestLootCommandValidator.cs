@@ -11,6 +11,14 @@ public sealed class GenerateChestLootCommandValidator : AbstractValidator<Genera
         RuleFor(command => command.CommandId).NotEmpty();
         RuleFor(command => command.DungeonRunId).NotEmpty();
         RuleFor(command => command.ChestId).NotEmpty();
+        When(
+            command => command.OpenerPlayerId.HasValue,
+            () =>
+            {
+                RuleFor(command => command.OpenerPlayerId).NotEqual(Guid.Empty);
+                RuleFor(command => command.OpenerHeroId).NotNull().NotEqual(Guid.Empty);
+            }
+        );
         // Keep the lookup context inside the supported persisted shape.
         RuleFor(command => command.Floor).GreaterThan(0);
         RuleFor(command => command.Difficulty)

@@ -10,6 +10,7 @@ using Reward.Application.Messaging;
 using Reward.Contracts.Events.V1;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
+using Reward.Infrastructure.Evidence;
 using Reward.Infrastructure.Persistence;
 using InventoryEntity = Reward.Domain.Entities.Inventory;
 using RewardEntity = Reward.Domain.Entities.Reward;
@@ -19,6 +20,80 @@ namespace Reward.Test.Integration.Chests.Controllers;
 public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fixture)
     : ChestControllerTestBase(fixture)
 {
+    [Fact]
+    public async Task Refusal_replay_and_late_transfers_preserve_real_grant_deltas()
+    {
+        Guid hero = Guid.NewGuid(),
+            run = Guid.NewGuid(),
+            player = Guid.NewGuid(),
+            chest = Guid.NewGuid();
+        var token = TestContext.Current.CancellationToken;
+        await SeedInventoryAndLootTableAsync(hero, isPotionCapacityFull: true);
+        // The anonymous preview has no recipient. Its first assigned opener owns the evidence.
+        var preview = await GenerateChestLootAsync(run, chest, null);
+        await GenerateChestLootAsync(run, chest, hero, player);
+        await GenerateChestLootAsync(run, chest, hero, player);
+        await GenerateChestLootAsync(run, chest, Guid.NewGuid(), Guid.NewGuid());
+        (await ClaimAsync(hero, run, chest)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        async Task<List<JsonElement>> Facts(string kind)
+        {
+            var json = await db
+                .Database.SqlQuery<string>(
+                    $"""
+                    SELECT body::text AS "Value" FROM inventory_evidence
+                    WHERE run_id={run} AND kind={kind} ORDER BY occurred_at
+                    """
+                )
+                .ToListAsync(token);
+            return json.Select(s => JsonSerializer.Deserialize<JsonElement>(s)).ToList();
+        }
+        var generation = (await Facts("R03")).Single();
+        generation.GetProperty("reward_id").GetGuid().Should().Be(preview.RewardId);
+        generation.GetProperty("player_id").GetGuid().Should().Be(player);
+        var refusal = (await Facts("R04")).Single();
+        refusal.GetProperty("reason").GetString().Should().Be("no_space");
+        refusal.GetProperty("transferred_line_ids").GetArrayLength().Should().Be(0);
+        (await Facts("R02")).Should().BeEmpty();
+
+        await using (var tx = await db.Database.BeginTransactionAsync(token))
+        {
+            var stream = new InventoryStream(db, run, hero);
+            await stream.LockAsync(player, token);
+            await stream.CloseAsync(1, DateTimeOffset.UtcNow, token);
+            await tx.CommitAsync(token);
+        }
+        await RemoveInventoryItemAsync(
+            (await ReadChestSnapshotAsync(preview.RewardId)).InventoryItems.Single().Id
+        );
+        (await ClaimAsync(hero, run, chest)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ClaimAsync(hero, run, chest)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var secondChest = Guid.NewGuid();
+        await GenerateChestLootAsync(run, secondChest, hero, player);
+        (await ClaimAsync(hero, run, secondChest)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var grants = await Facts("R02");
+        grants.Select(x => x.GetProperty("grant_seq").GetInt32()).Should().Equal(1, 2);
+        grants.Should().OnlyContain(x => x.GetProperty("quantity").GetInt32() == 2);
+        foreach (var grant in grants)
+            grant.TryGetProperty("item_instance_id", out _).Should().BeFalse();
+        (await ReadChestSnapshotAsync(preview.RewardId))
+            .InventoryItems.Single()
+            .Quantity.Should()
+            .Be(4);
+        var resolutions = await Facts("R04");
+        resolutions.Select(x => x.GetProperty("revision").GetInt32()).Should().Equal(1, 2, 1);
+        resolutions[1]
+            .GetProperty("transferred_line_ids")[0]
+            .GetGuid()
+            .Should()
+            .Be(grants[0].GetProperty("grant_line_id").GetGuid());
+        var summaries = await Facts("R13");
+        summaries.Select(x => x.GetProperty("grant_line_count").GetInt32()).Should().Equal(0, 1, 2);
+        summaries.Should().OnlyContain(x => !x.GetProperty("complete").GetBoolean());
+    }
+
     [Fact]
     public async Task OnlyTheFirstOpenerCanClaimEvenAfterAReplayByAnotherParticipant()
     {
@@ -329,7 +404,8 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
     private async Task<GenerateChestLootResult> GenerateChestLootAsync(
         Guid dungeonRunId,
         Guid chestId,
-        Guid? heroId
+        Guid? heroId,
+        Guid? playerId = null
     )
     {
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
@@ -341,7 +417,8 @@ public sealed class ClaimChestContentsIntegrationTests(ChestControllerFixture fi
                 chestId,
                 1,
                 "NORMAL",
-                heroId
+                heroId,
+                playerId
             ),
             TestContext.Current.CancellationToken
         );

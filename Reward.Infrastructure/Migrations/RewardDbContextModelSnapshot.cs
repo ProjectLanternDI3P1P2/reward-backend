@@ -135,6 +135,35 @@ namespace Reward.Infrastructure.Migrations
                     b.ToTable("class_tag", (string)null);
                 });
 
+            modelBuilder.Entity("Reward.Domain.Entities.CombatRewardConfirmation", b =>
+                {
+                    b.Property<Guid>("CombatId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Payload")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CombatId");
+
+                    b.HasIndex("MessageId")
+                        .IsUnique();
+
+                    b.HasIndex("ConfirmedAt", "CombatId")
+                        .HasFilter("\"PublishedAt\" IS NULL");
+
+                    b.ToTable("combat_reward_confirmations", (string)null);
+                });
+
             modelBuilder.Entity("Reward.Domain.Entities.CombatXpRoll", b =>
                 {
                     b.Property<Guid>("CombatId")
@@ -1597,6 +1626,18 @@ namespace Reward.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("operation_key");
+
+                    b.Property<Guid?>("ReversalOf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_of");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("TransactionSource")
+                        .HasColumnType("text")
+                        .HasColumnName("transaction_source");
 
                     b.Property<Guid?>("WalletHoldId")
                         .HasColumnType("uuid")

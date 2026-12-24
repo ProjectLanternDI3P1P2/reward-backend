@@ -1,3 +1,4 @@
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
 using Reward.Application.Features.InventoryUseCase.ConsumeConsumable;
@@ -84,7 +85,10 @@ public sealed class InventoryGrpcService(ISender sender)
                 ParseGuid(request.HeroId, "hero_id"),
                 ParseGuid(request.ItemInstanceId, "item_instance_id"),
                 request.IdempotencyKey,
-                request.UsefulEffects.Select(ConsumableEffectMapper.ToDomain).ToList()
+                request.UsefulEffects.Select(ConsumableEffectMapper.ToDomain).ToList(),
+                request.HasRunId ? ParseGuid(request.RunId, "run_id") : null,
+                request.HasUseId ? ParseGuid(request.UseId, "use_id") : null,
+                request.HasPlayerId ? ParseGuid(request.PlayerId, "player_id") : null
             ),
             context.CancellationToken
         );
@@ -94,6 +98,8 @@ public sealed class InventoryGrpcService(ISender sender)
             ItemInstanceId = result.ItemInstanceId.ToString(),
             RemainingQuantity = result.RemainingQuantity,
             AlreadyUsed = result.AlreadyConsumed,
+            UseId = result.UseId?.ToString() ?? string.Empty,
+            AppliedAt = result.AppliedAt is { } at ? Timestamp.FromDateTimeOffset(at) : null,
         };
         reply.Effects.AddRange(result.Effects.Select(ConsumableEffectMapper.ToContract));
         return reply;
@@ -109,7 +115,8 @@ public sealed class InventoryGrpcService(ISender sender)
             new RefillRunFlasksCommand(
                 ParseGuid(request.HeroId, "hero_id"),
                 ParseGuid(request.RunId, "run_id"),
-                request.ClassCode
+                request.ClassCode,
+                request.HasPlayerId ? ParseGuid(request.PlayerId, "player_id") : null
             ),
             context.CancellationToken
         );
