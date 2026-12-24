@@ -1,4 +1,5 @@
 using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using MediatR;
 using Reward.Contracts.Events.V1;
 using Reward.Domain.Entities;
@@ -9,7 +10,8 @@ namespace Reward.Application.Features.RewardUseCase.RecordCombatXp;
 
 public sealed class RecordCombatXpCommandHandler(
     ICombatXpRollRepository repository,
-    IRandomNumberGenerator random
+    IRandomNumberGenerator random,
+    IClock clock
 ) : IRequestHandler<RecordCombatXpCommand, CombatXpRoll?>
 {
     public async Task<CombatXpRoll?> Handle(
@@ -25,10 +27,36 @@ public sealed class RecordCombatXpCommandHandler(
 
         Guid combatId = Guid.Parse(combat.CombatId);
         var existing = await repository.LockAndGetAsync(combatId, cancellationToken);
-        if (existing is not null)
-        {
+        // A pre-upgrade roll already settled this combat. Never manufacture
+        // a missing proof from a replay, or reroll a no-beneficiary decision.
+        if (existing is not null || await repository.IsConfirmedAsync(combatId, cancellationToken))
             return existing;
-        }
+
+        bool hasRecipients = combat.Participants.Count > 0;
+        var confirmation = new CombatRewardsConfirmed
+        {
+            RewardsConfirmationId = Guid.NewGuid().ToString("D"),
+            CombatId = combat.CombatId,
+            RunId = combat.RunId,
+            DungeonAcceptanceId = combat.MessageId,
+            ConfirmedAt = Timestamp.FromDateTimeOffset(clock.UtcNow),
+            Revision = 1,
+            Status = hasRecipients
+                ? CombatRewardStatus.RollRecorded
+                : CombatRewardStatus.NoBeneficiaries,
+        };
+        // The command transaction commits both outboxes together, including on retries.
+        repository.AddConfirmation(
+            new CombatRewardConfirmation
+            {
+                CombatId = combatId,
+                MessageId = Guid.Parse(confirmation.RewardsConfirmationId),
+                ConfirmedAt = confirmation.ConfirmedAt.ToDateTimeOffset(),
+                Payload = confirmation.ToByteArray(),
+            }
+        );
+        if (!hasRecipients)
+            return null;
 
         Guid messageId = Guid.NewGuid();
         var result = new CombatXp

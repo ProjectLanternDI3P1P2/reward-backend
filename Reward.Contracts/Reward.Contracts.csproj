@@ -33,6 +33,8 @@
     <Protobuf Include="Protos\reward_placeholder_v1.proto" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_player_v1.proto" GrpcServices="Both" />
     <Protobuf Include="Protos\reward_events_v1.proto" GrpcServices="None" />
+    <Protobuf Include="Protos\combat_rewards_confirmed_v1.proto" GrpcServices="None" />
+    <None Include="Protos/combat_rewards_confirmed_v1.proto" Pack="true" PackagePath="proto" />
     <Protobuf Include="Protos\reward_combat_xp_v1.proto" GrpcServices="None" />
     <!-- Consumers that use another language can retrieve the source contract from the package. -->
     <None Include="Protos/reward_chest_loot_v1.proto" Pack="true" PackagePath="proto" />

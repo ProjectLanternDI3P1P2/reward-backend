@@ -46,6 +46,51 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
         output.FormulaVersion.Should().Be(original.FormulaVersion);
         output.MessageId.Should().Be(original.MessageId.ToString());
         output.Combat.ToByteArray().Should().Equal(victory.ToByteArray());
+        var proof = (await GetConfirmationsAsync()).Single();
+        var confirmation = CombatRewardsConfirmed.Parser.ParseFrom(proof.Payload);
+        confirmation.RewardsConfirmationId.Should().Be(proof.MessageId.ToString());
+        confirmation.DungeonAcceptanceId.Should().Be(victory.MessageId);
+        confirmation.RunId.Should().Be(victory.RunId);
+        confirmation.CombatId.Should().Be(victory.CombatId);
+        confirmation.Status.Should().Be(CombatRewardStatus.RollRecorded);
+        confirmation.Revision.Should().Be(1);
+        proof.PublishedAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task NoBeneficiaries_IsFinalAndNeverRollsXpOnReplay()
+    {
+        var victory = CombatFixture.Victory();
+        victory.EncounterId = Guid.NewGuid().ToString();
+        foreach (var actor in victory.Participants)
+        {
+            actor.StateKnown = true;
+            actor.KnockedOut = true;
+        }
+
+        var attempts = await Task.WhenAll(RecordAsync(victory), RecordAsync(victory));
+        attempts.Should().OnlyContain(roll => roll == null);
+        var original = (await GetConfirmationsAsync()).Single();
+        var confirmed = CombatRewardsConfirmed.Parser.ParseFrom(original.Payload);
+        confirmed.Status.Should().Be(CombatRewardStatus.NoBeneficiaries);
+        confirmed.DungeonAcceptanceId.Should().Be(victory.MessageId);
+        victory.Participants[0].KnockedOut = false;
+        (await RecordAsync(victory)).Should().BeNull();
+        (await GetConfirmationsAsync()).Single().Payload.Should().Equal(original.Payload);
+        (await GetRollsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AFailedXpDrawAndADefeat_ProduceNoConfirmation()
+    {
+        var invalid = CombatFixture.Victory();
+        invalid.DungeonLevel = int.MaxValue;
+        await Assert.ThrowsAsync<OverflowException>(() => RecordAsync(invalid));
+        var defeat = CombatFixture.Victory();
+        defeat.Won = false;
+        (await RecordAsync(defeat)).Should().BeNull();
+        (await GetRollsAsync()).Should().BeEmpty();
+        (await GetConfirmationsAsync()).Should().BeEmpty();
     }
 
     [Fact]
@@ -238,6 +283,72 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
         }
     }
 
+    [Fact]
+    public async Task ConfirmationWorker_SendsThePersistedProofWithoutPublishingXp()
+    {
+        string? address = Environment.GetEnvironmentVariable("REWARD_TEST_RABBITMQ_CONNECTION");
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            Assert.Skip("Set REWARD_TEST_RABBITMQ_CONNECTION for broker verification.");
+            return;
+        }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        CancellationToken token = timeout.Token;
+        var factory = new ConnectionFactory { Uri = new Uri(address) };
+        await using var connection = await factory.CreateConnectionAsync(token);
+        await using var channel = await connection.CreateChannelAsync(cancellationToken: token);
+        string exchange = $"rewards-{Guid.NewGuid():N}";
+        await channel.ExchangeDeclareAsync(
+            exchange,
+            ExchangeType.Topic,
+            autoDelete: true,
+            cancellationToken: token
+        );
+        var outgoing = await channel.QueueDeclareAsync(cancellationToken: token);
+        await channel.QueueBindAsync(
+            outgoing.QueueName,
+            exchange,
+            CombatConfirmationWorker.RoutingKey,
+            cancellationToken: token
+        );
+        var options = new RabbitMqOptions
+        {
+            HostName = factory.HostName,
+            Port = factory.Port,
+            UserName = factory.UserName,
+            Password = factory.Password,
+            VirtualHost = factory.VirtualHost,
+            PublishCombatConfirmations = true,
+            CombatXpExchangeName = exchange,
+        };
+        await RecordAsync(CombatFixture.Victory());
+        var pending = (await GetConfirmationsAsync()).Single();
+        using var worker = ActivatorUtilities.CreateInstance<CombatConfirmationWorker>(
+            Fixture.Services,
+            Options.Create(options)
+        );
+        await worker.StartAsync(token);
+        try
+        {
+            BasicGetResult? delivered;
+            while (
+                (delivered = await channel.BasicGetAsync(outgoing.QueueName, autoAck: true, token))
+                    is null
+            )
+                await Task.Delay(50, token);
+            delivered.BasicProperties.MessageId.Should().Be(pending.MessageId.ToString());
+            delivered.BasicProperties.Persistent.Should().BeTrue();
+            delivered.Body.ToArray().Should().Equal(pending.Payload);
+            while ((await GetConfirmationsAsync()).Single().PublishedAt is null)
+                await Task.Delay(50, token);
+            (await GetRollsAsync()).Single().PublishedAtUtc.Should().BeNull();
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+    }
+
     private async Task VerifyUnroutableRemainsPendingAsync(
         RabbitMqOptions options,
         CancellationToken token
@@ -299,6 +410,15 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
         return await scope
             .ServiceProvider.GetRequiredService<ISender>()
             .Send<CombatXpRoll?>(command, TestContext.Current.CancellationToken);
+    }
+
+    private async Task<List<CombatRewardConfirmation>> GetConfirmationsAsync()
+    {
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        return await scope
+            .ServiceProvider.GetRequiredService<RewardDbContext>()
+            .CombatRewardConfirmations.AsNoTracking()
+            .ToListAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task<List<CombatXpRoll>> GetRollsAsync()
