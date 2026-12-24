@@ -94,7 +94,7 @@ et son propre interrupteur `RabbitMq__ConsumeCombatXp` (désactivé par défaut)
 Le réglage `RabbitMq__Enabled` des objets peut rester désactivé.
 
 1. Employer les paquets officiels `Dungeon.Contracts` 13.1.0-e.1 et
-   `Leaderboard.Contracts` 5.1.0-e.1. Compiler Player, Dungeon et Combat
+   `Leaderboard.Contracts` 5.1.0-e.3. Compiler Player, Dungeon et Combat
    contre `Reward.Contracts` 12.1.0-e.1. Les versions sont des préversions de
    validation. Le Dockerfile de développement attend les deux contextes
    `dungeon-contracts` et `leaderboard-contracts` à la racine de chaque dépôt.

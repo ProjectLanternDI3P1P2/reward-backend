@@ -7,7 +7,7 @@ COPY --from=leaderboard-contracts Leaderboard.Contracts Leaderboard.Contracts
 RUN dotnet pack Dungeon.Contracts/Dungeon.Contracts.csproj \
     -p:PackageVersion=13.1.0-e.1 --configuration Release --output /local-packages
 RUN dotnet pack Leaderboard.Contracts/Leaderboard.Contracts.csproj \
-    -p:PackageVersion=5.1.0-e.1 --configuration Release --output /local-packages
+    -p:PackageVersion=5.1.0-e.3 --configuration Release --output /local-packages
 
 FROM --platform=${DOTNET_SDK_PLATFORM} mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
