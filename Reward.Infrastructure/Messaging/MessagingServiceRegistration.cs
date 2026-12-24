@@ -35,7 +35,11 @@ public static class MessagingServiceRegistration
         if (options.PublishCombatConfirmations)
             services.AddHostedService<CombatConfirmationWorker>();
 
-        if (options.PublishInventoryFacts || options.ConsumeRunClosures)
+        if (
+            options.PublishInventoryFacts
+            || options.ConsumeRunClosures
+            || options.PublishContextFacts
+        )
             services.AddHostedService<InventoryEvidenceWorker>();
 
         // Preserve pending outbox rows when RabbitMQ is intentionally disabled.

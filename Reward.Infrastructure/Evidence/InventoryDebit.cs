@@ -161,7 +161,6 @@ internal sealed record InventoryDebit(
                 debit.RemainingQuantity,
                 EffectCodes = effects.Select(x => x.EffectCode),
                 Effects = effects,
-                CatalogVersion = 1,
                 UseSeq = 1 + await stream.CountAsync("R07", token),
             },
             at,
