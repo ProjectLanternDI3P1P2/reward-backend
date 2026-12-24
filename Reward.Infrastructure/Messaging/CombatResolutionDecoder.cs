@@ -22,30 +22,8 @@ public static class CombatResolutionDecoder
             return null;
         }
 
-        if (
-            combat.MessageId != messageId
-            || !ValidId(combat.MessageId)
-            || !ValidId(combat.CombatId)
-            || !ValidId(combat.RunId)
-            || !ValidId(combat.GameSessionId)
-            || !combat.HasWon
-            || combat.DungeonLevel < 1
-            || combat.Floor is < 1 or > 4
-            || combat.Participants.Count == 0
-            || combat.OccurredAt is null
-        )
-        {
+        if (!ValidContext(combat, messageId))
             return null;
-        }
-
-        try
-        {
-            _ = combat.OccurredAt.ToDateTimeOffset();
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
 
         var snapshot = new RewardedCombat
         {
@@ -57,13 +35,18 @@ public static class CombatResolutionDecoder
             Floor = combat.Floor,
             OccurredAt = combat.OccurredAt,
             Won = combat.Won,
-            // An older Dungeon does not say how many started: the fighters are the best guess.
-            PartySize = Math.Max(combat.PartySize, combat.Participants.Count),
+            // Zero means unknown. A combat's fighters cannot establish the initial run roster.
+            PartySize = combat.PartySize,
         };
         var heroes = new HashSet<string>();
         foreach (var actor in combat.Participants)
         {
-            if (!ValidId(actor.PlayerId) || !ValidId(actor.HeroId) || !heroes.Add(actor.HeroId))
+            if (
+                !ValidId(actor.PlayerId)
+                || !ValidId(actor.HeroId)
+                || !heroes.Add(actor.HeroId)
+                || ((combat.HasEncounterId || actor.HasStateKnown) && !actor.StateKnown)
+            )
             {
                 return null;
             }
@@ -77,8 +60,41 @@ public static class CombatResolutionDecoder
             }
         }
 
-        // A won fight with nobody standing is not one: nothing to reward.
-        return snapshot.Participants.Count == 0 ? null : new RecordCombatXpCommand(snapshot);
+        // No survivors is an explicit no-beneficiary decision, never an XP draw.
+        return new RecordCombatXpCommand(snapshot, combat.Participants.Count);
+    }
+
+    private static bool ValidContext(CombatResolved combat, string? messageId)
+    {
+        if (
+            combat.MessageId != messageId
+            || !ValidId(combat.MessageId)
+            || !ValidId(combat.CombatId)
+            || !ValidId(combat.RunId)
+            || !ValidId(combat.GameSessionId)
+            || !combat.HasWon
+            || (combat.HasEncounterId && !ValidId(combat.EncounterId))
+            || combat.DungeonLevel < 1
+            || combat.Floor is < 1 or > 4
+            || combat.Participants.Count is < 1 or > 4
+            || combat.PartySize is < 0 or > 4
+            || (combat.PartySize != 0 && combat.PartySize < combat.Participants.Count)
+            || combat.OccurredAt is null
+        )
+        {
+            return false;
+        }
+
+        try
+        {
+            _ = combat.OccurredAt.ToDateTimeOffset();
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private static bool ValidId(string value) =>

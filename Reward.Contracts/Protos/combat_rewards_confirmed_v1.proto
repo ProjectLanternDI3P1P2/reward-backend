@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package reward.events.v1;
+option csharp_namespace = "Reward.Contracts.Events.V1";
+
+import "google/protobuf/timestamp.proto";
+
+// rewards.progression / rewards.combat-confirmed.v1
+// The AMQP message_id is rewards_confirmation_id. A terminal receipt for Reward's
+// XP decision cannot grant XP by itself or replace the separate progression event.
+message CombatRewardsConfirmed {
+  string rewards_confirmation_id = 1;
+  string combat_id = 2;
+  string run_id = 3;
+  string dungeon_acceptance_id = 4;
+  CombatRewardStatus status = 5;
+  google.protobuf.Timestamp confirmed_at = 6;
+  optional uint32 revision = 7;
+}
+
+enum CombatRewardStatus {
+  COMBAT_REWARD_STATUS_UNSPECIFIED = 0;
+  COMBAT_REWARD_STATUS_ROLL_RECORDED = 1;
+  COMBAT_REWARD_STATUS_NO_BENEFICIARIES = 2;
+}
