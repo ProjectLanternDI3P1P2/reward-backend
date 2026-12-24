@@ -1,5 +1,46 @@
 # Changelog
 
+## [1.12.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.11.0...v1.12.0) (2026-12-24)
+
+
+### Added
+
+* **progression:** confirmer durablement le traitement des victoires ([fb51613](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/fb51613b0744c8f9bffbee3ff8958a2a5c24a9f9))
+* **reward:** capture catalogue revisions and private wallet ledger events ([ba55530](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/ba55530fc521c7fc4bc411cb3b3ed018d3ca815a))
+* **reward:** journaliser les mouvements d’inventaire et les bilans du lot C ([542d1be](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/542d1becc112e1e57016879a576533f1ebe0c9d2))
+* **reward:** persist and confirm each accepted victory for Combat ([6800ca6](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/6800ca62797239246eaffac7198b6d5dc3c8fd34))
+* **reward:** publier le catalogue versionné et le registre des portefeuilles ([c16fa87](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/c16fa8728e5b60f3a87fc81dc6331307b9239d00))
+* **rewards:** record run inventory evidence and publish revisioned closures ([c55ee02](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/c55ee0203bcd22c7066d5b1b0612a20bd2b626bf))
+
+
+### Fixed
+
+* clear the open SonarCloud issues ([5093430](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/5093430395854953105bf465f4661260d0f4054a))
+* **inventory:** make the item id of an added item explicitly optional in the request ([8a797f3](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/8a797f343433078235029b0ed1458e486b65df5f))
+* **logging:** keep the overflow exception when a combat XP roll is rejected ([20df004](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/20df0046fa739b04a70754561fe7972d9e8c59ab))
+* **reward:** preserve unknown starting party size for combat XP (lot A) ([5fee055](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/5fee055f34e41e4909a4c2bff97f5528ae96b808))
+* **reward:** preserve unknown starting party size in combat XP events ([a9c24e4](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/a9c24e4dec4632e1c0d48f95a6b8f7b6d81f0a88))
+
+
+### Performance
+
+* **loot:** use the concrete list types inside the handler ([ffc96a1](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/ffc96a1bb4b6ddb92ca6c57f2c047adc1dd5d2cb))
+* **messaging:** skip the publisher log arguments when information logs are off ([d6dddc4](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/d6dddc47964554531af08f20159b6fb7c196844a))
+* **rewards:** pass the concrete recipient list when sharing the loot ([7f7a591](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/7f7a591bf549edd696af84e72141c75f0fff3b8a))
+
+
+### Changed
+
+* **api:** drop the Program declaration that ASP.NET Core now generates ([7dfdbf9](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/7dfdbf9ff7eb516b0b33d3b742ad9c352f2045cb))
+* **combat:** merge the Include chains of the combat inventory ([e028b60](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/e028b6059b70cb374e9385f3a9db43d57d5751b7))
+* **domain:** make DamageCalculator static ([5e3baaa](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/5e3baaa2cb9ca7dd79fa51d97dcdd31d0beacb68))
+* **domain:** put the ToCode overloads side by side ([83fb90c](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/83fb90cbe576c9bbfccce10a1c6c48882d2b4ccc))
+* **domain:** remove the unused setter of ItemEffect.ItemId ([801644f](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/801644f8887650346736d7683b9f605abe9bc957))
+* **inventory:** merge the Include chains of the inventory ([a97e622](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/a97e622f4d87858319c0c9d4048a9bc03f32155a))
+* **loot:** iterate over the hero ids when sharing the loot ([2795c32](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/2795c32ae3b6200fda7a3f33fdede12a39bac75e))
+* **metrics:** put the OutcomeOf overloads side by side ([6f0cde3](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/6f0cde3af1ef0164c63f845222c5a5e73d99f459))
+* **reward:** isolate Dungeon context validation from recipient selection ([1e76a60](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/1e76a60963899101a97370ce838fd89c509f7ebb))
+
 ## [1.11.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.10.0...v1.11.0) (2026-12-21)
 
 
