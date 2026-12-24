@@ -9,5 +9,6 @@ public sealed record GenerateChestLootCommand(
     Guid ChestId,
     int Floor,
     string Difficulty,
-    Guid? OpenerHeroId = null
+    Guid? OpenerHeroId = null,
+    Guid? OpenerPlayerId = null
 ) : ICommand<GenerateChestLootResult>;

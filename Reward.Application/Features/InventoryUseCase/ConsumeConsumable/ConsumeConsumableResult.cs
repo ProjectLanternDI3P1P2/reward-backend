@@ -6,5 +6,7 @@ public sealed record ConsumeConsumableResult(
     Guid ItemInstanceId,
     int RemainingQuantity,
     bool AlreadyConsumed,
-    IReadOnlyList<ConsumableEffectView> Effects
+    IReadOnlyList<ConsumableEffectView> Effects,
+    Guid? UseId = null,
+    DateTimeOffset? AppliedAt = null
 );
