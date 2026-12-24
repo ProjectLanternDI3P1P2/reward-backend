@@ -42,3 +42,14 @@ Progression credits the net `amount` once per hero and `combat_id`, excluding
 departures before combat end. A zero `party_size` denotes unknown starting
 size. Older producers could also estimate a missing size from combatants.
 Use the run start for historical group statistics.
+
+## Victory confirmation
+
+Combat consumes a direct `Reward.Contracts.Events.V1.CombatRewardsConfirmed`
+body from `rewards.progression` on `rewards.combat-confirmed.v1`. Its AMQP
+message ID matches `rewards_confirmation_id`. Each revision 1 decision links
+the original Dungeon `message_id` as `dungeon_acceptance_id` to one `combat_id`,
+`run_id` and `confirmed_at`. Only wins produce this receipt. `ROLL_RECORDED`
+means Reward committed its XP draw. Progression still checks departures before
+crediting heroes. `NO_BENEFICIARIES` means all fighters were knocked out.
+The receipt carries no amount and must never trigger a grant.

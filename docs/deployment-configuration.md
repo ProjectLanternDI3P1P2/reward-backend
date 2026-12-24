@@ -40,13 +40,10 @@ Le processus de calcul et d’envoi de l’XP utilise la connexion RabbitMQ comm
 et son propre interrupteur `RabbitMq__ConsumeCombatXp` (désactivé par défaut).
 Le réglage `RabbitMq__Enabled` des objets peut rester désactivé.
 
-1. Publier `Dungeon.Contracts` 9.0.0 pour la compilation de Reward puis
-   `Reward.Contracts` 7.0.0 pour Progression. La version 6.0.0 prévue par
-   [la PR de publication de l’inventaire](https://github.com/ProjectLanternDI3P1P2/reward-backend/pull/83)
-   précède l’ajout de l’XP. Vérifier la présence de `reward_combat_xp_v1.proto`
-   dans le package consommé par Progression. Les clés de routage restent en v1.
-2. Appliquer la migration `AddCombatXpRoll`. Provisionner dans le même vhost
-   les deux routes durables ci-dessous avant d’activer les producteurs.
+1. Le schéma d’entrée est repris dans `Reward.Infrastructure/Grpc/Protos/combat_resolved_v1.proto`.
+   Conserver ses numéros de champ synchronisés avec le contrat Dungeon.
+2. Appliquer les migrations `AddCombatXpRoll` et `CombatRewardConfirmations`.
+   Provisionner dans le même vhost les trois routes durables ci-dessous avant activation.
 3. Donner au compte Reward le droit de lire sa file et d’écrire dans
    `rewards.progression`. Activer `RabbitMq__ConsumeCombatXp=true`.
 
@@ -54,13 +51,29 @@ Le réglage `RabbitMq__Enabled` des objets peut rester désactivé.
 | --- | --- | --- | --- |
 | Entrée de Dungeon | `dungeon.progression` | `dungeon.combat-resolved.v1` | `RabbitMq__CombatResolvedQueueName=reward.combat-resolved` |
 | Sortie vers Progression | `rewards.progression` | `rewards.combat-xp.v1` | `RabbitMq__CombatXpExchangeName=rewards.progression` |
+| Confirmation vers Combat | `rewards.progression` | `rewards.combat-confirmed.v1` | `RabbitMq__CombatXpExchangeName=rewards.progression` |
 
-Chaque corps est un Protobuf direct. Le champ `message_id` correspond à la
-propriété AMQP du même nom. Les messages invalides sont rejetés sans remise en
+Chaque corps est un Protobuf direct. La propriété AMQP `message_id` reprend
+`rewards_confirmation_id` pour la confirmation et `message_id` pour les autres flux.
+Les messages invalides sont rejetés sans remise en
 file. Les victoires sont acquittées après la transaction PostgreSQL. Une ligne
 `combat_xp_roll` dont `published_at_utc` reste nul attend la confirmation du
 broker. Vérifier la file de destination et ses liaisons en cas de retard.
 Le redémarrage du processus reprend automatiquement ces envois.
+
+### Confirmation des victoires pour Combat
+
+Provisionner la file durable `combat.reward-confirmation` et sa liaison avant
+d’activer `RabbitMq__PublishCombatConfirmations=true`. Le processus de publication lit
+les décisions déjà enregistrées, même après un redémarrage. Le réglage est
+désactivé par défaut et indépendant du processus d’envoi de l’XP.
+
+Le processus de calcul enregistre une ligne par victoire dans
+`combat_reward_confirmations`, dans la transaction du tirage ou de la
+décision sans bénéficiaire. Un échec du tirage annule la confirmation. Si
+`PublishedAt` reste nul, contrôler les liaisons et les droits du compte
+Reward. Les tentatives reprennent le même identifiant et les mêmes octets.
+Les tirages antérieurs à cette migration restent sans confirmation.
 
 ## Autres paramètres fournis par Compose
 

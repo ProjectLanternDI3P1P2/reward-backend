@@ -38,7 +38,8 @@ public sealed class RecordCombatXpCommandHandlerTests
         random.Setup(x => x.NextInt64(41)).Returns(20);
         var handler = new RecordCombatXpCommandHandler(
             Mock.Of<ICombatXpRollRepository>(),
-            random.Object
+            random.Object,
+            Mock.Of<IClock>()
         );
 
         var roll = await handler.Handle(command!, TestContext.Current.CancellationToken);

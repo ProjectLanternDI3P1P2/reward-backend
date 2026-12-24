@@ -31,6 +31,9 @@ public static class MessagingServiceRegistration
             services.AddHostedService<CombatXpWorker>();
         }
 
+        if (options.PublishCombatConfirmations)
+            services.AddHostedService<CombatConfirmationWorker>();
+
         // Preserve pending outbox rows when RabbitMQ is intentionally disabled.
         if (!options.Enabled)
         {
@@ -46,7 +49,7 @@ public static class MessagingServiceRegistration
     private static void Validate(RabbitMqOptions options)
     {
         if (
-            options.ConsumeCombatXp
+            (options.ConsumeCombatXp || options.PublishCombatConfirmations)
             && (
                 string.IsNullOrWhiteSpace(options.CombatResolvedQueueName)
                 || string.IsNullOrWhiteSpace(options.CombatXpExchangeName)

@@ -41,6 +41,9 @@ public sealed class CombatResolutionDecoderTests
             x => x.Participants[1].HeroId = x.Participants[0].HeroId,
             x => x.Participants[1].HeroId = "",
             x => x.Participants[0].PlayerId = "",
+            x => x.Participants[0].StateKnown = false,
+            x => x.EncounterId = Guid.NewGuid().ToString(), // missing StateKnown on new reports
+            x => x.EncounterId = "bad",
         ];
         foreach (Action<CombatResolved> invalidate in invalidations)
         {
@@ -89,7 +92,7 @@ public sealed class CombatResolutionDecoderTests
     }
 
     [Fact]
-    public void Decode_AWonFightWithNobodyStanding_IsNotRewarded()
+    public void Decode_AWonFightWithNobodyStanding_HasNoRecipients()
     {
         CombatResolved input = CombatFixture.Victory();
         foreach (CombatParticipant hero in input.Participants)
@@ -97,6 +100,9 @@ public sealed class CombatResolutionDecoderTests
             hero.KnockedOut = true;
         }
 
-        CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId).Should().BeNull();
+        CombatResolutionDecoder
+            .Decode(input.ToByteArray(), input.MessageId)!
+            .Combat.Participants.Should()
+            .BeEmpty();
     }
 }

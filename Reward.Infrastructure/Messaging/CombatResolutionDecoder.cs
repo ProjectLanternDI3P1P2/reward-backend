@@ -29,6 +29,7 @@ public static class CombatResolutionDecoder
             || !ValidId(combat.RunId)
             || !ValidId(combat.GameSessionId)
             || !combat.HasWon
+            || (combat.HasEncounterId && !ValidId(combat.EncounterId))
             || combat.DungeonLevel < 1
             || combat.Floor is < 1 or > 4
             || combat.Participants.Count is < 1 or > 4
@@ -65,7 +66,12 @@ public static class CombatResolutionDecoder
         var heroes = new HashSet<string>();
         foreach (var actor in combat.Participants)
         {
-            if (!ValidId(actor.PlayerId) || !ValidId(actor.HeroId) || !heroes.Add(actor.HeroId))
+            if (
+                !ValidId(actor.PlayerId)
+                || !ValidId(actor.HeroId)
+                || !heroes.Add(actor.HeroId)
+                || ((combat.HasEncounterId || actor.HasStateKnown) && !actor.StateKnown)
+            )
             {
                 return null;
             }
@@ -79,10 +85,8 @@ public static class CombatResolutionDecoder
             }
         }
 
-        // A won fight with nobody standing is not one: nothing to reward.
-        return snapshot.Participants.Count == 0
-            ? null
-            : new RecordCombatXpCommand(snapshot, combat.Participants.Count);
+        // No survivors is an explicit no-beneficiary decision, never an XP draw.
+        return new RecordCombatXpCommand(snapshot, combat.Participants.Count);
     }
 
     private static bool ValidId(string value) =>

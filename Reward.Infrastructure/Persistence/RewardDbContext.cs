@@ -42,6 +42,8 @@ public class RewardDbContext(DbContextOptions<RewardDbContext> options) : DbCont
     public DbSet<Trade> Trades => Set<Trade>();
     public DbSet<TradeItem> TradeItems => Set<TradeItem>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<CombatRewardConfirmation> CombatRewardConfirmations =>
+        Set<CombatRewardConfirmation>();
     public DbSet<CombatXpRoll> CombatXpRolls => Set<CombatXpRoll>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
