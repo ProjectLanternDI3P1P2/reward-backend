@@ -71,11 +71,21 @@ public sealed class ConsumeConsumableCommandHandler(IInventoryRepository reposit
                 CreatedAt = now,
             }
         );
+        var effects = ConsumableEffectView.From(itemInstance.Item);
         return new ConsumeConsumableResult(
             itemInstance.Id,
             remainingQuantity,
             AlreadyConsumed: false,
-            ConsumableEffectView.From(itemInstance.Item)
+            effects,
+            Debit: request.UseId.HasValue
+                ? new BagDebit(
+                    itemInstance.ItemId,
+                    itemInstance.Id,
+                    remainingQuantity,
+                    effects,
+                    now
+                )
+                : null
         );
     }
 

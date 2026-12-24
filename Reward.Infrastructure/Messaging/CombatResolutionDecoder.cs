@@ -1,7 +1,11 @@
 using Google.Protobuf;
 using Progression.Combat.V1;
+using Reward.Application.Features.RewardUseCase.GrantEnemyLoot;
 using Reward.Application.Features.RewardUseCase.RecordCombatXp;
 using Reward.Contracts.Events.V1;
+using Reward.Domain.Enums;
+using Reward.Domain.ValueObjects;
+using Reward.Infrastructure.Persistence.Seeding;
 
 namespace Reward.Infrastructure.Messaging;
 
@@ -22,7 +26,13 @@ public static class CombatResolutionDecoder
             return null;
         }
 
-        if (!ValidContext(combat, messageId))
+        if (
+            !ValidContext(combat, messageId)
+            || combat.IsSimulated
+            || combat.DefeatedMonsters.Any(m => !ValidId(m.ElementId))
+            || combat.DefeatedMonsters.Select(m => m.ElementId).Distinct().Count()
+                != combat.DefeatedMonsters.Count
+        )
             return null;
 
         var snapshot = new RewardedCombat
@@ -61,7 +71,27 @@ public static class CombatResolutionDecoder
         }
 
         // No survivors is an explicit no-beneficiary decision, never an XP draw.
-        return new RecordCombatXpCommand(snapshot, combat.Participants.Count);
+        var recipients = snapshot
+            .Participants.Select(p => new ActivityParticipant(
+                Guid.Parse(p.PlayerId),
+                Guid.Parse(p.HeroId),
+                ParticipationStatus.Active
+            ))
+            .ToArray();
+        var grants = combat
+            .DefeatedMonsters.Select(m => new GrantEnemyLootCommand(
+                Guid.Parse(combat.RunId),
+                Guid.Parse(m.ElementId),
+                m.IsBoss ? RewardSourceType.Boss : RewardSourceType.Monster,
+                m.IsBoss
+                    ? ConsumableLootSeed.BossLootTableId
+                    : ConsumableLootSeed.MonsterLootTableId,
+                CombatOutcome.Won,
+                recipients,
+                Guid.Parse(combat.CombatId)
+            ))
+            .ToArray();
+        return new RecordCombatXpCommand(snapshot, combat.Participants.Count, grants);
     }
 
     private static bool ValidContext(CombatResolved combat, string? messageId)

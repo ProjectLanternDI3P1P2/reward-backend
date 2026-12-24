@@ -45,3 +45,20 @@ Avec **deux ou plus** :
    rejeu est répondu depuis les récompenses enregistrées, même si la table de butin a disparu.
 
 Un coffre ne change pas : il revient au héros qui l'ouvre.
+
+
+## Attribution au règlement du combat
+
+Le D04 officiel de Dungeon identifie les ennemis vaincus. Reward utilise la
+table de monstre ou de boss existante pour chacun, après exclusion des héros KO.
+Le statut de victoire, l’attribution des objets, les lignes R02, la décision
+d’XP et R18 partagent la transaction du combat. Un échec annule ces écritures
+ensemble. Un combat simulé ne distribue rien. Un ancien D04 sans liste
+d’ennemis conserve son traitement XP historique.
+
+Le registre `reward_enemy_settlement` mémorise le couple `run_id` et
+`enemy_id`, y compris quand il manque de la place. Une nouvelle livraison
+ne retire aucun objet à un héros et ne répète aucun tirage. Une nouvelle
+partie avec la même carte produit ses propres récompenses. Le RPC historique
+reste disponible pour ses consommateurs existants. Ne pas doubler une
+attribution D04 par un second appel RPC. Aucun barème d’or n’est introduit.

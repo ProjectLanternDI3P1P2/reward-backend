@@ -18,7 +18,7 @@ public sealed class ConsumeCombatConsumableCommandValidator
                 RuleFor(command => command.UseId).NotNull().NotEqual(Guid.Empty);
                 RuleFor(command => command.PlayerId).NotNull().NotEqual(Guid.Empty);
                 RuleFor(command => command.CombatId).NotNull().NotEqual(Guid.Empty);
-                RuleFor(command => command.ActionId).NotNull().Equal(command => command.UseId);
+                RuleFor(command => command.ActionId).NotNull().NotEqual(Guid.Empty);
             }
         );
         RuleFor(command => command.HeroId).NotEmpty();

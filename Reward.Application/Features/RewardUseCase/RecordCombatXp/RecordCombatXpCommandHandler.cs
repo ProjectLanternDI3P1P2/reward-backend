@@ -11,7 +11,8 @@ namespace Reward.Application.Features.RewardUseCase.RecordCombatXp;
 public sealed class RecordCombatXpCommandHandler(
     ICombatXpRollRepository repository,
     IRandomNumberGenerator random,
-    IClock clock
+    IClock clock,
+    ICombatLootSettlement? loot = null
 ) : IRequestHandler<RecordCombatXpCommand, CombatXpRoll?>
 {
     public async Task<CombatXpRoll?> Handle(
@@ -33,6 +34,10 @@ public sealed class RecordCombatXpCommandHandler(
             return existing;
 
         bool hasRecipients = combat.Participants.Count > 0;
+        if (hasRecipients && request.Loot is { Count: > 0 } enemies)
+            await (
+                loot ?? throw new InvalidOperationException("Missing combat loot settlement.")
+            ).GrantAsync(enemies, cancellationToken);
         var confirmation = new CombatRewardsConfirmed
         {
             RewardsConfirmationId = Guid.NewGuid().ToString("D"),

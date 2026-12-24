@@ -1,3 +1,4 @@
+using Reward.Application.Features.InventoryUseCase.CaptureCombatInventorySnapshot;
 using Reward.Application.Messaging;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
@@ -5,6 +6,15 @@ using Reward.Domain.Exceptions;
 using Reward.Domain.Repositories;
 
 namespace Reward.Application.Features.InventoryUseCase;
+
+/// <summary>Actual bag delta returned by the command, distinct from the combat copy.</summary>
+public sealed record BagDebit(
+    Guid ItemId,
+    Guid ItemInstanceId,
+    int RemainingQuantity,
+    IReadOnlyList<ConsumableEffectView> Effects,
+    DateTimeOffset AppliedAt
+);
 
 /// <summary>
 /// What it means to use a consumable of the bag, whether Combat or Dungeon asks for it. The

@@ -60,7 +60,7 @@ public sealed class GrantEnemyLootCommandHandler(
         foreach (ActivityParticipant recipient in recipients)
         {
             RewardEntity? existing = await rewardRepository.GetByKeyAsync(
-                RewardEntity.CreateKey(request.EnemyType, request.EnemyId, recipient.HeroId),
+                request.RewardKey(recipient.HeroId),
                 cancellationToken
             );
             if (existing is null)
@@ -124,7 +124,7 @@ public sealed class GrantEnemyLootCommandHandler(
         foreach (Guid recipientId in recipients.Select(recipient => recipient.HeroId))
         {
             RewardEntity? existing = await rewardRepository.GetByKeyAsync(
-                RewardEntity.CreateKey(request.EnemyType, request.EnemyId, recipientId),
+                request.RewardKey(recipientId),
                 cancellationToken
             );
             if (existing is not null)
@@ -232,11 +232,7 @@ public sealed class GrantEnemyLootCommandHandler(
         DateTimeOffset now
     )
     {
-        string rewardKey = RewardEntity.CreateKey(
-            request.EnemyType,
-            request.EnemyId,
-            recipient.HeroId
-        );
+        string rewardKey = request.RewardKey(recipient.HeroId);
         var reward = new RewardEntity
         {
             Id = Guid.NewGuid(),
@@ -321,7 +317,7 @@ public sealed class GrantEnemyLootCommandHandler(
     )
     {
         Guid heroId = recipient.HeroId;
-        string rewardKey = RewardEntity.CreateKey(request.EnemyType, request.EnemyId, heroId);
+        string rewardKey = request.RewardKey(heroId);
 
         Inventory inventory = await inventoryRepository.GetByHeroIdForUpdateAsync(
             heroId,

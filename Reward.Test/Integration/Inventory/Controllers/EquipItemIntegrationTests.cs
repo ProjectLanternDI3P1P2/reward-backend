@@ -29,12 +29,15 @@ public sealed class EquipItemIntegrationTests(InventoryControllerFixture fixture
         var blade = await SeedItemAsync("SWORD", "RIGHT_HAND", isEquipped: true);
         var shield = await SeedItemAsync("SHIELD", "LEFT_HAND", isEquipped: true);
         var greatsword = await SeedItemAsync("TWO_HANDED_SWORD", "RIGHT_HAND");
-        Guid player = Guid.NewGuid(),
+        Guid player = IntegrationHeroProfileClient.WarriorPlayerId,
             run = Guid.NewGuid(),
             nextRun = Guid.NewGuid();
         async Task<bool> Start(Guid id)
         {
             await using var commands = Fixture.Services.CreateAsyncScope();
+            await commands
+                .ServiceProvider.GetRequiredService<Reward.Infrastructure.Evidence.InventoryBoundary>()
+                .OpenAsync(id, WarriorHeroId, player, DateTimeOffset.UtcNow, "warrior", token);
             return await commands
                 .ServiceProvider.GetRequiredService<ISender>()
                 .Send<bool>(
@@ -114,6 +117,19 @@ public sealed class EquipItemIntegrationTests(InventoryControllerFixture fixture
             .Should()
             .BeEquivalentTo([newSword.SlotId]);
         (await GetEquipmentSlotIdsAsync(oldSword.ItemInstanceId)).Should().BeEmpty();
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        var body = await db
+            .Database.SqlQueryRaw<string>(
+                """
+                SELECT body::text AS "Value" FROM inventory_evidence WHERE kind='R06' AND run_id IS NULL
+                """
+            )
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var gear = Leaderboard.Contracts.Collection.V1.CollectionRecords.ReadEvidence(body).R06;
+        gear.HasRunId.Should().BeFalse();
+        gear.PlayerId.Should().Be(IntegrationHeroProfileClient.WarriorPlayerId.ToString());
+        gear.ItemInstanceId.Should().Be(newSword.ItemInstanceId.ToString());
     }
 
     [Fact]

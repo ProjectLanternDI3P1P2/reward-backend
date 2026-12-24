@@ -5,6 +5,7 @@ using Reward.Application.Features.ChestUseCase.ClaimChestContents;
 using Reward.Domain.Exceptions;
 using Reward.Infrastructure.Evidence;
 using Reward.Infrastructure.Persistence;
+using Reward.Infrastructure.Persistence.Repositories;
 
 namespace Reward.Infrastructure.PipelineBehavior;
 
@@ -47,6 +48,18 @@ public sealed class CommandTransactionBehavior<TRequest, TResponse>(
             return replay;
         }
         TResponse transactionalResponse;
+        const string claimSavepoint = "claim_contents";
+        if (request is ClaimChestContentsCommand claim && evidence != null)
+        {
+            // Hold the generation lock across a rollback of the transfer, including
+            // any future intermediate SaveChanges in the command handler.
+            await new ChestLootRepository(dbContext).AcquireGenerationLockAsync(
+                claim.DungeonRunId,
+                claim.ChestId,
+                cancellationToken
+            );
+            await transaction.CreateSavepointAsync(claimSavepoint, cancellationToken);
+        }
         try
         {
             transactionalResponse = await next(cancellationToken);
@@ -54,8 +67,7 @@ public sealed class CommandTransactionBehavior<TRequest, TResponse>(
         catch (InventoryCapacityExceededException)
             when (request is ClaimChestContentsCommand && evidence != null)
         {
-            // ClaimCapacity only mutates tracked objects. Discard every partial stack, keep the
-            // chest lock and commit the refusal alone before returning the existing HTTP 409.
+            await transaction.RollbackToSavepointAsync(claimSavepoint, cancellationToken);
             dbContext.ChangeTracker.Clear();
             await evidence.ClaimAsync(
                 (ClaimChestContentsCommand)(object)request,

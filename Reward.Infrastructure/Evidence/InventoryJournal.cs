@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Reward.Application.Authorization;
 using Reward.Application.Features.ChestUseCase.ClaimChestContents;
 using Reward.Application.Features.InventoryUseCase.ConsumeCombatConsumable;
 using Reward.Application.Features.InventoryUseCase.ConsumeConsumable;
@@ -18,7 +19,11 @@ using RewardEntity = Reward.Domain.Entities.Reward;
 namespace Reward.Infrastructure.Evidence;
 
 /// <summary>Translates only changes staged in this command's transaction, never HTTP attempts.</summary>
-public sealed class InventoryJournal(RewardDbContext db, IClock clock)
+public sealed class InventoryJournal(
+    RewardDbContext db,
+    IClock clock,
+    HeroAccessContext? access = null
+)
 {
     public async Task<object?> BeforeAsync(object command, CancellationToken token)
     {
@@ -32,7 +37,10 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
                 token
             );
             var stream = new InventoryStream(db, refill.RunId, refill.HeroId);
-            if (await stream.CountAsync("R15", token) > 0)
+            if (
+                await stream.CountAsync("R15", token) > 0
+                || !await InventoryBoundary.AcceptsAsync(db, refill.HeroId, refill.RunId, token)
+            )
                 return false;
         }
         return null;
@@ -60,7 +68,7 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
                 break;
             case ConsumeConsumableCommand use
                 when response is ConsumeConsumableResult { AlreadyConsumed: false }:
-                if (db.Inventories.Local.Single(i => i.HeroId == use.HeroId).FlasksRunId is { } run)
+                if (await InventoryBoundary.ActiveRunAsync(db, use.HeroId, token) is { } run)
                     await InvalidateAsync(use.HeroId, run, now, token);
                 break;
             case GenerateChestLootCommand
@@ -100,7 +108,7 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
                 await ClaimAsync(claim, claimed, token);
                 break;
             case GrantEnemyLootCommand or GrantRewardCommand or AwardUniqueGroupRewardCommand:
-                await GrantsAsync(token);
+                await GrantsAsync((command as GrantEnemyLootCommand)?.CombatId, token);
                 break;
         }
         return response;
@@ -147,9 +155,32 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
                 };
             })
             .ToArray();
+        await stream.AppendAsync(
+            "R15",
+            new
+            {
+                RefillId = Guid.NewGuid(),
+                AppliedAt = at,
+                Stacks = stacks,
+            },
+            at,
+            token
+        );
+        await stream.RefreshClosureAsync(at, token);
+    }
+
+    internal async Task SnapshotAsync(
+        InventoryStream stream,
+        Guid heroId,
+        string? classCode,
+        DateTimeOffset at,
+        bool complete,
+        CancellationToken token
+    )
+    {
         var equipped = await db
             .Equipment.AsNoTracking()
-            .Where(e => e.HeroId == refill.HeroId)
+            .Where(e => e.HeroId == heroId)
             .Select(e => new
             {
                 e.Slot.Name,
@@ -180,27 +211,16 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
                 SnapshotId = Guid.NewGuid(),
                 Revision = 1,
                 EffectiveAt = at,
-                ClassCode = refill.ClassCode.ToLowerInvariant(),
+                ClassCode = classCode?.ToLowerInvariant(),
                 AllowedSlots = slots.Select(x => x.Slot),
                 Slots = slots,
-                Complete = slots.Count(x => x.InstanceId.HasValue) == equipped.Count
+                Complete = complete
+                    && slots.Count(x => x.InstanceId.HasValue) == equipped.Count
                     && slots.All(x => !x.InstanceId.HasValue || x.IsWeapon.HasValue),
             },
             at,
             token
         );
-        await stream.AppendAsync(
-            "R15",
-            new
-            {
-                RefillId = Guid.NewGuid(),
-                AppliedAt = at,
-                Stacks = stacks,
-            },
-            at,
-            token
-        );
-        await stream.RefreshClosureAsync(at, token);
     }
 
     private async Task GearAsync(
@@ -211,10 +231,9 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
         CancellationToken token
     )
     {
-        if (db.Inventories.Local.Single(x => x.HeroId == hero).FlasksRunId is not { } run)
-            return;
+        var run = await InventoryBoundary.ActiveRunAsync(db, hero, token);
         var stream = new InventoryStream(db, run, hero);
-        await stream.LockAsync(null, token);
+        await stream.LockAsync(access?.VerifiedHero?.PlayerId, token);
         if (!stream.HasOwner || stream.Closed)
             return;
         var pending = db
@@ -273,7 +292,7 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
     )
     {
         var stream = new InventoryStream(db, request.DungeonRunId, request.HeroId);
-        await stream.LockAsync(null, token);
+        await stream.LockAsync(access?.VerifiedHero?.PlayerId, token);
         if (!stream.HasOwner)
             return;
         var generation = await db
@@ -330,7 +349,7 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
             await stream.RefreshClosureAsync(at, token);
     }
 
-    private async Task GrantsAsync(CancellationToken token)
+    private async Task GrantsAsync(Guid? combatId, CancellationToken token)
     {
         var rewards = db
             .ChangeTracker.Entries<RewardEntity>()
@@ -352,7 +371,8 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
                 source,
                 reward.CauseId,
                 reward.Distribution,
-                reward.CreatedAt
+                reward.CreatedAt,
+                combatId
             );
             foreach (var line in reward.Items)
             {
@@ -368,7 +388,8 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
         RewardSourceType Source,
         Guid? Cause,
         RewardDistribution Distribution,
-        DateTimeOffset At
+        DateTimeOffset At,
+        Guid? CombatId = null
     );
 
     private sealed record Grant(Guid GrantLineId, Guid ItemId, Guid? Instance, int Quantity);
@@ -388,6 +409,7 @@ public sealed class InventoryJournal(RewardDbContext db, IClock clock)
             {
                 line.GrantLineId,
                 origin.RewardId,
+                origin.CombatId,
                 ChestId = origin.Source == RewardSourceType.Chest ? origin.Cause : null,
                 EnemyId = origin.Source == RewardSourceType.Chest ? null : origin.Cause,
                 line.ItemId,

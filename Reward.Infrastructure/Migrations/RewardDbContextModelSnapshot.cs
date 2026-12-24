@@ -1613,6 +1613,10 @@ namespace Reward.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("CombatId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("combat_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1622,14 +1626,26 @@ namespace Reward.Infrastructure.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("delta");
 
+                    b.Property<Guid?>("HeroId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("hero_id");
+
                     b.Property<string>("OperationKey")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("operation_key");
 
+                    b.Property<string>("OriginKind")
+                        .HasColumnType("text")
+                        .HasColumnName("origin_kind");
+
                     b.Property<Guid?>("ReversalOf")
                         .HasColumnType("uuid")
                         .HasColumnName("reversal_of");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
 
                     b.Property<Guid?>("SourceId")
                         .HasColumnType("uuid")
