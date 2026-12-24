@@ -35,13 +35,15 @@ enum ParticipantStatus {
 
 message GrantEnemyLootRequest {
   string run_id = 1;
-  // Unique per defeated enemy: it is the idempotency cause of the reward.
+  // Enemy instance within this run. A reused dungeon seed may repeat it in another run.
   string enemy_id = 2;
   EnemyKind enemy_kind = 3;
   // The loot table configured for this enemy.
   string loot_table_id = 4;
   CombatResult combat_result = 5;
   repeated EnemyLootParticipant participants = 6;
+  // Required for combat attribution on new clients. Never guessed for legacy requests.
+  optional string combat_id = 7;
 }
 
 message EnemyLootParticipant {

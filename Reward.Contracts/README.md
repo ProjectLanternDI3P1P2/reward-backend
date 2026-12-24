@@ -9,7 +9,7 @@ Configure the organisation's GitHub Packages NuGet source, then pin a released
 version of the package:
 
 ```xml
-<PackageReference Include="Reward.Contracts" Version="8.0.0" />
+<PackageReference Include="Reward.Contracts" Version="[11.1.0-e.1]" />
 ```
 
 For a C# gRPC consumer, also reference `Grpc.Net.Client`, create a channel for the
@@ -17,6 +17,16 @@ Reward service's internal endpoint, then construct
 `Reward.Contracts.V1.RewardInventoryService.RewardInventoryServiceClient`.
 
 The original `.proto` source is included in this package under `proto/`.
+
+## Run inventory and combat loot
+
+Dungeon calls `RewardInventoryService.OpenRunInventory` once per participant on
+run start, independently of `RefillRunFlasks`. It calls `CloseRunInventory` on
+run end. Both operations accept retries with the original player, hero, run
+and timestamp. A replay returns false without creating a second snapshot.
+Use `use_id` for one debit and `action_id` for its combat command. New
+`GrantEnemyLoot` requests include `combat_id`. An enemy instance is unique
+within a run. Replaying a seeded dungeon is a new run.
 
 ## Chest ownership
 
