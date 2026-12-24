@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Reward.Application.Messaging;
+using Reward.Infrastructure.Evidence;
 
 namespace Reward.Infrastructure.Messaging;
 
@@ -34,6 +35,9 @@ public static class MessagingServiceRegistration
         if (options.PublishCombatConfirmations)
             services.AddHostedService<CombatConfirmationWorker>();
 
+        if (options.PublishInventoryFacts || options.ConsumeRunClosures)
+            services.AddHostedService<InventoryEvidenceWorker>();
+
         // Preserve pending outbox rows when RabbitMQ is intentionally disabled.
         if (!options.Enabled)
         {
@@ -58,6 +62,15 @@ public static class MessagingServiceRegistration
         {
             throw new InvalidOperationException("The combat XP queue and exchange are required.");
         }
+
+        if (
+            options.ConsumeRunClosures
+            && (
+                string.IsNullOrWhiteSpace(options.RunClosureQueueName)
+                || options.RunClosureQueueName == options.CombatResolvedQueueName
+            )
+        )
+            throw new InvalidOperationException("Run closures require a dedicated queue.");
 
         if (options.Port is < 1 or > 65535)
         {

@@ -5,6 +5,7 @@ package reward.v1;
 option csharp_namespace = "Reward.Contracts.V1";
 
 import "reward_combat_v1.proto";
+import "google/protobuf/timestamp.proto";
 
 // Version 1 of the synchronous, service-to-service inventory contract.
 service RewardInventoryService {
@@ -23,6 +24,7 @@ message RefillRunFlasksRequest {
   string run_id = 2;
   // The hero's class code as Player gives it, e.g. "mage": it decides which flasks.
   string class_code = 3;
+  optional string player_id = 4;
 }
 
 message RefillRunFlasksReply {
@@ -38,6 +40,9 @@ message UseRunConsumableRequest {
   // The effects that would change something for the hero now. An item with none of them is
   // refused with FAILED_PRECONDITION and is not consumed. Ignored on a replay.
   repeated ConsumableEffectCode useful_effects = 4;
+  optional string run_id = 5;
+  optional string use_id = 6;
+  optional string player_id = 7;
 }
 
 message UseRunConsumableReply {
@@ -48,6 +53,8 @@ message UseRunConsumableReply {
   repeated ConsumableEffect effects = 3;
   // True when the same key had already consumed the item: nothing more was taken.
   bool already_used = 4;
+  string use_id = 5;
+  google.protobuf.Timestamp applied_at = 6;
 }
 
 message GetHeroInventoryRequest {

@@ -74,7 +74,13 @@ public sealed class ChestLootGrpcService(ISender sender, IChestLootLogWriter log
                     chestId,
                     request.Floor,
                     difficulty,
-                    opener
+                    opener,
+                    request.HasOpenerPlayerId
+                        ? Guid.TryParse(request.OpenerPlayerId, out var owner)
+                        && owner != Guid.Empty
+                            ? owner
+                            : throw Invalid("opener_player_id must be a nonempty GUID.")
+                        : null
                 ),
                 context.CancellationToken
             );

@@ -23,6 +23,8 @@ public static class ApplicationServiceRegistration
         services.AddMediatR(cf =>
         {
             cf.RegisterServicesFromAssemblies(Assembly.GetExecutingAssembly());
+            // Outermost so KPI measurements reflect the transaction outcome.
+            cf.AddOpenBehavior(typeof(InventoryMetricsBehavior<,>));
             cf.AddOpenBehavior(typeof(ValidationBehavior<,>));
             cf.AddOpenBehavior(typeof(HeroOwnershipBehavior<,>));
             cf.AddOpenBehavior(typeof(LoggingBehavior<,>));

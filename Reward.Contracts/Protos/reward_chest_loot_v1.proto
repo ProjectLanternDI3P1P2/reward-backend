@@ -17,6 +17,7 @@ message GenerateChestLootRequest {
   string difficulty = 5;
   // Only Dungeon resolves this from the authenticated caller and the locked roster.
   string opener_hero_id = 6;
+  optional string opener_player_id = 7;
 }
 
 message ChestLootReply {

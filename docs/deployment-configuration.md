@@ -34,6 +34,35 @@ les acquittements manuels après traitement et dédupliquer les messages. La pol
 locale des files quorum limite les redélivrances à 5, puis dead-letter ; les messages
 expirent après 7 jours. La DLQ conserve les messages sans expiration automatique.
 
+### Preuves d’inventaire
+
+Appliquer la migration `20261224015500_InventoryEvidence` avant la première
+commande de la nouvelle version. Le stockage des faits et des reçus reste
+actif lorsque le transport est arrêté. Les deux options de transport sont
+indépendantes et désactivées par défaut.
+
+| Option | Exchange | Routage et file |
+| --- | --- | --- |
+| `RabbitMq__PublishInventoryFacts=true` | `RabbitMq__ExchangeName=rewards.events` | `rewards.evidence-batch.v1` vers Leaderboard |
+| `RabbitMq__ConsumeRunClosures=true` | `dungeon.events` | `dungeon.dungeon-run-ended.v1` vers `RabbitMq__RunClosureQueueName=reward.dungeon-run-ended` |
+
+Préparer la file dédiée, son routage et sa file de rejet avant activation.
+Le compte Reward lit les clôtures et publie sur `rewards.events` avec les
+paramètres communs. Garder `RabbitMq__Enabled=false` si le transport historique
+des objets reste désactivé. Les formats sont documentés dans le
+[contrat d’inventaire](inventory-evidence.md).
+
+Le consommateur acquitte après validation et commit. Une enveloppe invalide
+ou une attribution contradictoire part en rejet. Une interruption avant le
+commit laisse le message à relivrer. Une publication non routée ou sans
+confirmation reste en attente avec le même identifiant. Pour suivre le retard
+de publication en lecture seule, exécuter la requête suivante.
+
+```sql
+SELECT count(*) AS pending, min(occurred_at) AS oldest, max(attempts) AS max_attempts
+FROM inventory_evidence WHERE published_at IS NULL;
+```
+
 ### XP de combat
 
 Le processus de calcul et d’envoi de l’XP utilise la connexion RabbitMQ commune

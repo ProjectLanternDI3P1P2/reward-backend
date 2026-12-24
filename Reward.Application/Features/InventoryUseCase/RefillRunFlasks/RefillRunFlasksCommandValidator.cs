@@ -8,6 +8,7 @@ public sealed class RefillRunFlasksCommandValidator : AbstractValidator<RefillRu
     {
         RuleFor(command => command.HeroId).NotEmpty();
         RuleFor(command => command.RunId).NotEmpty();
+        RuleFor(command => command.PlayerId).NotEqual(Guid.Empty);
         RuleFor(command => command.ClassCode).NotEmpty().MaximumLength(50);
     }
 }

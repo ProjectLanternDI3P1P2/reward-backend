@@ -6,5 +6,9 @@ public sealed record ConsumeCombatConsumableCommand(
     Guid HeroId,
     Guid RunId,
     Guid RunItemId,
-    string IdempotencyKey
+    string IdempotencyKey,
+    Guid? CombatId = null,
+    Guid? UseId = null,
+    Guid? ActionId = null,
+    Guid? PlayerId = null
 ) : ICommand<ConsumeCombatConsumableResult>;

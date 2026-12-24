@@ -8,5 +8,8 @@ public sealed record ConsumeConsumableCommand(
     Guid HeroId,
     Guid ItemInstanceId,
     string IdempotencyKey,
-    IReadOnlyCollection<ConsumableEffectCode> UsefulEffects
+    IReadOnlyCollection<ConsumableEffectCode> UsefulEffects,
+    Guid? RunId = null,
+    Guid? UseId = null,
+    Guid? PlayerId = null
 ) : ICommand<ConsumeConsumableResult>, IHeroOwnedRequest;
