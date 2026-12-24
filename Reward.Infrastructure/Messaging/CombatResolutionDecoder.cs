@@ -22,33 +22,8 @@ public static class CombatResolutionDecoder
             return null;
         }
 
-        if (
-            combat.MessageId != messageId
-            || !ValidId(combat.MessageId)
-            || !ValidId(combat.CombatId)
-            || !ValidId(combat.RunId)
-            || !ValidId(combat.GameSessionId)
-            || !combat.HasWon
-            || (combat.HasEncounterId && !ValidId(combat.EncounterId))
-            || combat.DungeonLevel < 1
-            || combat.Floor is < 1 or > 4
-            || combat.Participants.Count is < 1 or > 4
-            || combat.PartySize is < 0 or > 4
-            || (combat.PartySize != 0 && combat.PartySize < combat.Participants.Count)
-            || combat.OccurredAt is null
-        )
-        {
+        if (!ValidContext(combat, messageId))
             return null;
-        }
-
-        try
-        {
-            _ = combat.OccurredAt.ToDateTimeOffset();
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
 
         var snapshot = new RewardedCombat
         {
@@ -87,6 +62,39 @@ public static class CombatResolutionDecoder
 
         // No survivors is an explicit no-beneficiary decision, never an XP draw.
         return new RecordCombatXpCommand(snapshot, combat.Participants.Count);
+    }
+
+    private static bool ValidContext(CombatResolved combat, string? messageId)
+    {
+        if (
+            combat.MessageId != messageId
+            || !ValidId(combat.MessageId)
+            || !ValidId(combat.CombatId)
+            || !ValidId(combat.RunId)
+            || !ValidId(combat.GameSessionId)
+            || !combat.HasWon
+            || (combat.HasEncounterId && !ValidId(combat.EncounterId))
+            || combat.DungeonLevel < 1
+            || combat.Floor is < 1 or > 4
+            || combat.Participants.Count is < 1 or > 4
+            || combat.PartySize is < 0 or > 4
+            || (combat.PartySize != 0 && combat.PartySize < combat.Participants.Count)
+            || combat.OccurredAt is null
+        )
+        {
+            return false;
+        }
+
+        try
+        {
+            _ = combat.OccurredAt.ToDateTimeOffset();
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private static bool ValidId(string value) =>
