@@ -40,6 +40,17 @@ public static class EnumCodeExtensions
             _ => throw new ArgumentOutOfRangeException(nameof(distribution), distribution, null),
         };
 
+    public static string ToCode(this ConsumableEffectCode effect) =>
+        effect switch
+        {
+            ConsumableEffectCode.RestoreHp => "RESTORE_HP",
+            ConsumableEffectCode.RestoreMana => "RESTORE_MANA",
+            ConsumableEffectCode.RegenHp => "REGEN_HP",
+            ConsumableEffectCode.BuffAttack => "BUFF_ATTACK",
+            ConsumableEffectCode.BuffDefense => "BUFF_DEFENSE",
+            _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, null),
+        };
+
     public static ItemCategory ToItemCategory(this string code) =>
         code.TryToItemCategory()
         ?? throw new InvalidOperationException($"Unknown item category '{code}'.");
@@ -88,17 +99,6 @@ public static class EnumCodeExtensions
     public static CombatModifierType ToCombatModifierType(this string code) =>
         code.TryToCombatModifierType()
         ?? throw new InvalidOperationException($"Unknown combat modifier type '{code}'.");
-
-    public static string ToCode(this ConsumableEffectCode effect) =>
-        effect switch
-        {
-            ConsumableEffectCode.RestoreHp => "RESTORE_HP",
-            ConsumableEffectCode.RestoreMana => "RESTORE_MANA",
-            ConsumableEffectCode.RegenHp => "REGEN_HP",
-            ConsumableEffectCode.BuffAttack => "BUFF_ATTACK",
-            ConsumableEffectCode.BuffDefense => "BUFF_DEFENSE",
-            _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, null),
-        };
 
     public static ConsumableEffectCode ToConsumableEffectCode(this string code) =>
         code.ToUpperInvariant() switch

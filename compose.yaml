@@ -33,7 +33,7 @@ services:
       RabbitMq__Enabled: "true"
       RabbitMq__HostName: rabbitmq
       RabbitMq__UserName: reward
-      RabbitMq__Password: reward
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:-reward}
       RabbitMq__ChestRoutingQueueName: rewards.chest-events.v1
     ports:
       - "8080:8080"
@@ -44,7 +44,7 @@ services:
     image: rabbitmq:4-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: reward
-      RABBITMQ_DEFAULT_PASS: reward
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-reward}
     ports:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"

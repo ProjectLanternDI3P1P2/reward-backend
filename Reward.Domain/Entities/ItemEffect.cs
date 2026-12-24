@@ -39,7 +39,7 @@ public sealed class ItemEffect
     }
 
     public Guid Id { get; private set; }
-    public Guid ItemId { get; private set; }
+    public Guid ItemId { get; }
     public ConsumableEffectCode EffectCode { get; private set; }
     public CombatModifierType ValueType { get; private set; }
     public decimal Value { get; private set; }
