@@ -1,5 +1,4 @@
 using MediatR;
-using Reward.Application.Features.RewardUseCase.GrantReward;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
 using Reward.Domain.Exceptions;
@@ -269,7 +268,7 @@ public sealed class GrantEnemyLootCommandHandler(
             request.EnemyType,
             request.EnemyId
         );
-        return ToHeroLoot(reward, alreadyGranted: false);
+        return GrantedHeroLoot.FromReward(reward, alreadyGranted: false);
     }
 
     private async Task<(LootTable Table, RewardSource Source)> LoadLootSourceAsync(
@@ -392,7 +391,7 @@ public sealed class GrantEnemyLootCommandHandler(
             table.Id
         );
 
-        return ToHeroLoot(reward, alreadyGranted: false);
+        return GrantedHeroLoot.FromReward(reward, alreadyGranted: false);
     }
 
     // A boss always drops a high-rarity equipment item on top of its regular draws.
@@ -478,20 +477,6 @@ public sealed class GrantEnemyLootCommandHandler(
             heroId
         );
 
-        return ToHeroLoot(existing, alreadyGranted: true);
+        return GrantedHeroLoot.FromReward(existing, alreadyGranted: true);
     }
-
-    private static GrantedHeroLoot ToHeroLoot(RewardEntity reward, bool alreadyGranted) =>
-        new(
-            reward.HeroId,
-            reward.Id,
-            reward
-                .Items.Select(item => new GrantedRewardItem(
-                    item.ItemId,
-                    item.ItemInstanceId,
-                    item.Quantity
-                ))
-                .ToList(),
-            alreadyGranted
-        );
 }

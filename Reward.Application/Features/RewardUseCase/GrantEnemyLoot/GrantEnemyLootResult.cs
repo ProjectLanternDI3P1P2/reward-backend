@@ -1,4 +1,5 @@
 using Reward.Application.Features.RewardUseCase.GrantReward;
+using RewardEntity = Reward.Domain.Entities.Reward;
 
 namespace Reward.Application.Features.RewardUseCase.GrantEnemyLoot;
 
@@ -19,4 +20,19 @@ public sealed record GrantedHeroLoot(
     Guid RewardId,
     IReadOnlyList<GrantedRewardItem> Items,
     bool AlreadyGranted
-);
+)
+{
+    public static GrantedHeroLoot FromReward(RewardEntity reward, bool alreadyGranted) =>
+        new(
+            reward.HeroId,
+            reward.Id,
+            reward
+                .Items.Select(item => new GrantedRewardItem(
+                    item.ItemId,
+                    item.ItemInstanceId,
+                    item.Quantity
+                ))
+                .ToList(),
+            alreadyGranted
+        );
+}

@@ -28,7 +28,6 @@ public static class CombatResolutionDecoder
 
         if (
             !ValidContext(combat, messageId)
-            || combat.IsSimulated
             || combat.DefeatedMonsters.Any(m => !ValidId(m.ElementId))
             || combat.DefeatedMonsters.Select(m => m.ElementId).Distinct().Count()
                 != combat.DefeatedMonsters.Count
@@ -49,12 +48,14 @@ public static class CombatResolutionDecoder
             PartySize = combat.PartySize,
         };
         var heroes = new HashSet<string>();
+        var players = new HashSet<string>();
         foreach (var actor in combat.Participants)
         {
             if (
                 !ValidId(actor.PlayerId)
                 || !ValidId(actor.HeroId)
                 || !heroes.Add(actor.HeroId)
+                || !players.Add(actor.PlayerId)
                 || ((combat.HasEncounterId || actor.HasStateKnown) && !actor.StateKnown)
             )
             {
@@ -69,6 +70,16 @@ public static class CombatResolutionDecoder
                 );
             }
         }
+
+        // Validate the entire message before acknowledging a simulation. An older
+        // report without provenance retains its XP path but cannot grant loot.
+        if (!combat.Won || !combat.HasIsSimulated || combat.IsSimulated)
+            return new RecordCombatXpCommand(
+                snapshot,
+                combat.Participants.Count,
+                [],
+                combat.IsSimulated
+            );
 
         // No survivors is an explicit no-beneficiary decision, never an XP draw.
         var recipients = snapshot

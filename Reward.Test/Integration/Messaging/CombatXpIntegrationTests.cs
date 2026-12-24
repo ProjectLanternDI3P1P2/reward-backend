@@ -31,6 +31,7 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
         var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
         await DataSeeder.SeedCatalogueAsync(db, token);
         var victory = CombatFixture.Victory();
+        victory.IsSimulated = false;
         victory.Participants[1].KnockedOut = true;
         victory.DefeatedMonsters.Add(new DefeatedMonster { ElementId = Guid.NewGuid().ToString() });
         victory.DefeatedMonsters.Add(
@@ -38,10 +39,8 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
         );
         var simulated = victory.Clone();
         simulated.IsSimulated = true;
-        CombatResolutionDecoder
-            .Decode(simulated.ToByteArray(), simulated.MessageId)
-            .Should()
-            .BeNull();
+        (await RecordAsync(simulated)).Should().BeNull();
+        (await GetConfirmationsAsync()).Should().BeEmpty();
         await Task.WhenAll(RecordAsync(victory), RecordAsync(victory));
 
         async Task<R02Record[]> GrantsAsync()
@@ -99,6 +98,7 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
         var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
         await DataSeeder.SeedCatalogueAsync(db, token);
         var victory = CombatFixture.Victory();
+        victory.IsSimulated = false;
         victory.DungeonLevel = int.MaxValue;
         victory.DefeatedMonsters.Add(new DefeatedMonster { ElementId = Guid.NewGuid().ToString() });
         await Assert.ThrowsAsync<OverflowException>(() => RecordAsync(victory));
@@ -291,6 +291,25 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
     }
 
     [Fact]
+    public async Task Missing_provenance_preserves_legacy_xp_and_cannot_grant_enemy_loot()
+    {
+        var encounter = CombatFixture.Victory();
+        encounter.DefeatedMonsters.Add(
+            new DefeatedMonster { ElementId = Guid.NewGuid().ToString() }
+        );
+        (await RecordAsync(encounter)).Should().NotBeNull();
+        encounter.MessageId = Guid.NewGuid().ToString();
+        encounter.CombatId = Guid.NewGuid().ToString();
+        encounter.IsSimulated = false;
+        encounter.Won = false;
+        (await RecordAsync(encounter)).Should().BeNull();
+        (await GetConfirmationsAsync()).Should().ContainSingle();
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        (await db.Rewards.AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Worker_DrainsPendingRollsAndPublishesOnlyNewWinningCombats()
     {
         string? address = Environment.GetEnvironmentVariable("REWARD_TEST_RABBITMQ_CONNECTION");
@@ -312,10 +331,16 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
             autoDelete: true,
             cancellationToken: token
         );
+        var rejected = await channel.QueueDeclareAsync(cancellationToken: token);
         var incoming = await channel.QueueDeclareAsync(
             queue: $"reward.combat-resolved.{Guid.NewGuid():N}",
             durable: true,
-            arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
+            arguments: new Dictionary<string, object?>
+            {
+                ["x-queue-type"] = "quorum",
+                ["x-dead-letter-exchange"] = "",
+                ["x-dead-letter-routing-key"] = rejected.QueueName,
+            },
             exclusive: false,
             autoDelete: false,
             cancellationToken: token
@@ -359,11 +384,30 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
             loss.Won = false;
             var malformed = CombatFixture.Victory();
             malformed.ClearWon();
+            var simulated = CombatFixture.Victory();
+            simulated.IsSimulated = true;
+            simulated.DefeatedMonsters.Add(
+                new DefeatedMonster { ElementId = Guid.NewGuid().ToString() }
+            );
+            var invalidSimulation = CombatFixture.Victory();
+            invalidSimulation.IsSimulated = true;
+            invalidSimulation.Participants[0].HeroId = "";
             var tooLarge = CombatFixture.Victory();
             tooLarge.DungeonLevel = int.MaxValue;
             var fresh = CombatFixture.Victory();
             fresh.PartySize = 2;
-            foreach (var combat in new[] { first, loss, malformed, tooLarge, fresh })
+            foreach (
+                var combat in new[]
+                {
+                    first,
+                    loss,
+                    simulated,
+                    malformed,
+                    invalidSimulation,
+                    tooLarge,
+                    fresh,
+                }
+            )
             {
                 await channel.BasicPublishAsync(
                     exchange,
@@ -385,6 +429,26 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
                 await Task.Delay(50, token);
             }
             (await GetRollsAsync()).Should().HaveCount(2);
+            (await GetConfirmationsAsync()).Should().HaveCount(2);
+            var rejectedIds = new List<string?>();
+            while (rejectedIds.Count < 3)
+            {
+                var dead = await channel.BasicGetAsync(rejected.QueueName, autoAck: true, token);
+                if (dead == null)
+                    await Task.Delay(50, token);
+                else
+                    rejectedIds.Add(dead.BasicProperties.MessageId);
+            }
+            rejectedIds
+                .Should()
+                .BeEquivalentTo([
+                    malformed.MessageId,
+                    invalidSimulation.MessageId,
+                    tooLarge.MessageId,
+                ]);
+            (await channel.BasicGetAsync(rejected.QueueName, autoAck: true, token))
+                .Should()
+                .BeNull();
         }
         finally
         {

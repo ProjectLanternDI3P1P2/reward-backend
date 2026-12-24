@@ -8,7 +8,8 @@ namespace Reward.Application.Features.RewardUseCase.RecordCombatXp;
 public sealed record RecordCombatXpCommand(
     RewardedCombat Combat,
     int FighterCount,
-    IReadOnlyList<GrantEnemyLootCommand>? Loot = null
+    IReadOnlyList<GrantEnemyLootCommand>? Loot = null,
+    bool IsSimulated = false
 ) : ICommand<CombatXpRoll?>;
 
 public interface ICombatLootSettlement

@@ -172,7 +172,11 @@ puis les deux tables de butin initialisées par `ConsumableLootSeed`.
 Le traitement des victoires utilise ces tables. Une erreur de configuration
 bloque la transaction entière pour permettre une nouvelle livraison.
 Contrôler les lignes en attente, les files de rejet et les rapports
-`reward_enemy_settlement` par combat sans journaliser les identités des héros.
+`reward_enemy_settlement` par partie et ennemi sans journaliser les identités
+des héros. Le `combat_id` peut manquer pour un RPC historique. Attendre que
+toutes les répliques de Rewards utilisent le registre commun avant de reprendre
+les parties et d’activer les D04 enrichis. Une ancienne réplique pourrait
+encore attribuer des objets sans consulter ce registre.
 Pour suspendre les nouveaux flux, désactiver les options de publication et
 conserver les journaux. Le retour à une ancienne migration peut supprimer
 des faits. La migration E refuse une descente si des données incompatibles

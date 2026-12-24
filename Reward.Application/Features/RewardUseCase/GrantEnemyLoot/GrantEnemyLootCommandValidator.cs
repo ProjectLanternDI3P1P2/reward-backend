@@ -9,6 +9,7 @@ public sealed class GrantEnemyLootCommandValidator : AbstractValidator<GrantEnem
     {
         RuleFor(command => command.RunId).NotEmpty();
         RuleFor(command => command.EnemyId).NotEmpty();
+        RuleFor(command => command.CombatId).NotEqual(Guid.Empty);
         RuleFor(command => command.EnemyType)
             .Must(enemyType => enemyType is RewardSourceType.Monster or RewardSourceType.Boss)
             .WithMessage("An enemy must be a monster or a boss.");

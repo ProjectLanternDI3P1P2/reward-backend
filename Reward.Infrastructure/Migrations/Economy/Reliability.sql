@@ -9,7 +9,8 @@ ALTER TABLE inventory_evidence ALTER COLUMN run_id DROP NOT NULL;
 ALTER TABLE inventory_evidence ADD CONSTRAINT ck_inventory_scope CHECK (run_id IS NOT NULL OR kind='R06');
 CREATE INDEX ix_inventory_gear_time ON inventory_evidence(hero_id,occurred_at) WHERE kind='R06';
 CREATE TABLE reward_enemy_settlement (
-    run_id uuid NOT NULL, enemy_id uuid NOT NULL, combat_id uuid NOT NULL, loot_table_id uuid NOT NULL,
+    run_id uuid NOT NULL, enemy_id uuid NOT NULL, combat_id uuid, loot_table_id uuid NOT NULL,
+    enemy_type text NOT NULL, recipients text[] NOT NULL,
     full_inventory_hero_ids uuid[] NOT NULL DEFAULT '{}', PRIMARY KEY(run_id,enemy_id)
 );
 

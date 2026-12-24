@@ -29,6 +29,12 @@ public sealed class InventoryJournal(
     {
         if (InventoryDebit.From(command) is { } debit)
             return await debit.ReplayAsync(db, token);
+        if (
+            command is GrantEnemyLootCommand { Outcome: CombatOutcome.Won } enemy
+            && RewardEligibilityPolicy.GetEligibleParticipants(enemy.Participants).Count > 0
+            && !await EnemySettlement.TryReserveAsync(db, enemy, token)
+        )
+            return await EnemySettlement.ReplayAsync(db, enemy, token);
         if (command is RefillRunFlasksCommand { PlayerId: not null } refill)
         {
             // The bag remembers only the latest run. A delayed retry of an older run must not refill it.
@@ -50,6 +56,16 @@ public sealed class InventoryJournal(
     {
         if (InventoryDebit.From(command) is { } debit)
             return (T)await debit.RecordAsync(db, response!, token);
+        if (
+            command is GrantEnemyLootCommand enemy
+            && response is GrantEnemyLootResult { FullInventoryHeroIds.Count: > 0 } result
+        )
+            await EnemySettlement.RecordFullBagsAsync(
+                db,
+                enemy,
+                result.FullInventoryHeroIds,
+                token
+            );
         var now = clock.UtcNow;
         switch (command)
         {

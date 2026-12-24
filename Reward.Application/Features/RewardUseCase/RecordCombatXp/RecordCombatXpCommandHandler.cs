@@ -21,7 +21,7 @@ public sealed class RecordCombatXpCommandHandler(
     )
     {
         RewardedCombat combat = request.Combat;
-        if (!combat.Won)
+        if (!combat.Won || request.IsSimulated)
         {
             return null;
         }
