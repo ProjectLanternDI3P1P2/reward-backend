@@ -15,5 +15,14 @@ public sealed record GrantEnemyLootCommand(
     RewardSourceType EnemyType,
     Guid LootTableId,
     CombatOutcome Outcome,
-    IReadOnlyList<ActivityParticipant> Participants
-) : ICommand<GrantEnemyLootResult>;
+    IReadOnlyList<ActivityParticipant> Participants,
+    Guid? CombatId = null
+) : ICommand<GrantEnemyLootResult>
+{
+    // Keep old callers' keys. Seeded dungeon elements can occur in more than one run.
+    public string RewardKey(Guid hero)
+    {
+        var key = Domain.Entities.Reward.CreateKey(EnemyType, EnemyId, hero);
+        return CombatId.HasValue ? $"{RunId:D}:{key}" : key;
+    }
+}

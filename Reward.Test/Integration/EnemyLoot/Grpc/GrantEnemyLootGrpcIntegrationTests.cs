@@ -1,11 +1,17 @@
 using FluentAssertions;
+using Google.Protobuf;
 using Grpc.Core;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reward.Contracts.V1;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
+using Reward.Infrastructure.Evidence;
+using Reward.Infrastructure.Messaging;
 using Reward.Infrastructure.Persistence;
+using Reward.Infrastructure.Persistence.Seeding;
+using Reward.Test.TestSupport;
 using InventoryEntity = Reward.Domain.Entities.Inventory;
 using RewardEntity = Reward.Domain.Entities.Reward;
 
@@ -15,6 +21,135 @@ public sealed class GrantEnemyLootGrpcIntegrationTests(EnemyLootGrpcFixture fixt
     : EnemyLootGrpcTestBase(fixture)
 {
     private const int DrawCount = 2;
+
+    [Theory]
+    [InlineData("D04")]
+    [InlineData("RPC")]
+    [InlineData("historical")]
+    [InlineData("concurrent")]
+    public async Task Broker_and_rpc_share_a_single_draw_across_both_delivery_orders(string first)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var combat = CombatFixture.Victory();
+        combat.IsSimulated = false;
+        combat.Participants.RemoveAt(1);
+        var run = Guid.Parse(combat.RunId);
+        var enemy = Guid.NewGuid();
+        combat.DefeatedMonsters.Add(
+            new Progression.Combat.V1.DefeatedMonster { ElementId = enemy.ToString() }
+        );
+        var actor = combat.Participants[0];
+        var hero = new SeededHero(
+            Guid.Parse(actor.PlayerId),
+            Guid.Parse(actor.HeroId),
+            ParticipantStatus.Active
+        );
+        var request = CreateRequest(
+            run,
+            enemy,
+            ConsumableLootSeed.MonsterLootTableId,
+            CombatResult.Won,
+            hero
+        );
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        await DataSeeder.SeedCatalogueAsync(db, token);
+        await scope
+            .ServiceProvider.GetRequiredService<InventoryBoundary>()
+            .OpenAsync(run, hero.HeroId, hero.PlayerId, DateTimeOffset.UtcNow, null, token);
+
+        async Task RecordAsync()
+        {
+            await using var worker = Fixture.Services.CreateAsyncScope();
+            var command = CombatResolutionDecoder.Decode(combat.ToByteArray(), combat.MessageId)!;
+            var xp = await worker
+                .ServiceProvider.GetRequiredService<ISender>()
+                .Send<CombatXpRoll?>(command, token);
+            xp.Should().NotBeNull();
+        }
+
+        if (first == "concurrent")
+            await Task.WhenAll(RecordAsync(), GrantAsync(request));
+        else
+        {
+            if (first != "D04")
+                await GrantAsync(request);
+            if (first == "historical")
+                // Before the registry was introduced only reward and reward_item existed.
+                await db.Database.ExecuteSqlAsync(
+                    $"DELETE FROM reward_enemy_settlement WHERE run_id={run}",
+                    token
+                );
+            await RecordAsync();
+        }
+
+        var grant = (await GetRewardsAsync()).Should().ContainSingle().Subject;
+        var replay = (await GrantAsync(request)).HeroLoots.Should().ContainSingle().Subject;
+        replay.AlreadyGranted.Should().BeTrue();
+        replay.RewardId.Should().Be(grant.Id.ToString());
+        var facts = await db
+            .Database.SqlQuery<int>(
+                $"""SELECT count(*)::int AS "Value" FROM inventory_evidence WHERE kind='R02' AND run_id={run}"""
+            )
+            .SingleAsync(token);
+        facts.Should().Be(grant.Items.Count);
+        var other = request.Clone();
+        other.Participants[0].PlayerId = Guid.NewGuid().ToString();
+        await ShouldFailWithAsync(() => GrantAsync(other), StatusCode.FailedPrecondition);
+        other = request.Clone();
+        other.Participants[0].HeroId = Guid.NewGuid().ToString();
+        await ShouldFailWithAsync(() => GrantAsync(other), StatusCode.FailedPrecondition);
+        if (first == "D04")
+        {
+            other = request.Clone();
+            other.CombatId = Guid.NewGuid().ToString();
+            await ShouldFailWithAsync(() => GrantAsync(other), StatusCode.FailedPrecondition);
+        }
+        if (first == "historical")
+        {
+            other = request.Clone();
+            other.RunId = Guid.NewGuid().ToString();
+            await ShouldFailWithAsync(() => GrantAsync(other), StatusCode.FailedPrecondition);
+        }
+        (await GetRewardsAsync()).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Full_bag_is_final_but_a_refusal_or_a_loss_does_not_consume_the_draw()
+    {
+        var seeded = await SeedAsync(heroCount: 1, fillInventory: true);
+        var request = CreateRequest(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            CombatResult.Lost,
+            seeded.Heroes[0]
+        );
+        (await GrantAsync(request)).HeroLoots.Should().BeEmpty();
+        request.CombatResult = CombatResult.Won;
+        request.Participants[0].Status = ParticipantStatus.Left;
+        (await GrantAsync(request)).HeroLoots.Should().BeEmpty();
+        request.Participants[0].Status = ParticipantStatus.Active;
+        await ShouldFailWithAsync(() => GrantAsync(request), StatusCode.NotFound);
+        request.LootTableId = seeded.LootTableId.ToString();
+        var result = await GrantAsync(request);
+        result.FullInventoryHeroIds.Should().ContainSingle();
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        var heroId = seeded.Heroes[0].HeroId;
+        await db
+            .Inventories.Where(i => i.HeroId == heroId)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(i => i.ItemCapacity, 40),
+                TestContext.Current.CancellationToken
+            );
+        var replay = await GrantAsync(request);
+        replay.FullInventoryHeroIds.Should().Equal(result.FullInventoryHeroIds);
+        replay.HeroLoots.Should().BeEmpty();
+        request.Participants[0].PlayerId = Guid.NewGuid().ToString();
+        await ShouldFailWithAsync(() => GrantAsync(request), StatusCode.FailedPrecondition);
+        (await GetRewardsAsync()).Should().BeEmpty();
+    }
 
     [Fact]
     public async Task GrantEnemyLoot_WonCombat_CreditsItemsOfTheEnemyLootTableAndPersistsTheReward()

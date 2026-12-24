@@ -6,13 +6,59 @@ using Reward.Application.Features.InventoryUseCase.GetActiveEquipment;
 using Reward.Application.Features.InventoryUseCase.GetHeroInventory;
 using Reward.Application.Features.InventoryUseCase.RefillRunFlasks;
 using Reward.Contracts.V1;
+using Reward.Infrastructure.Evidence;
 
 namespace Reward.Presentation.Grpc.Services;
 
 /// <summary>Exposes the versioned inventory contract to other backend services.</summary>
-public sealed class InventoryGrpcService(ISender sender)
+public sealed class InventoryGrpcService(ISender sender, InventoryBoundary boundary)
     : RewardInventoryService.RewardInventoryServiceBase
 {
+    public override async Task<OpenRunInventoryReply> OpenRunInventory(
+        OpenRunInventoryRequest request,
+        ServerCallContext context
+    ) =>
+        new()
+        {
+            Opened = await boundary.OpenAsync(
+                ParseGuid(request.RunId, "run_id"),
+                ParseGuid(request.HeroId, "hero_id"),
+                ParseGuid(request.PlayerId, "player_id"),
+                Instant(request.StartedAt),
+                request.HasClassCode ? request.ClassCode : null,
+                context.CancellationToken
+            ),
+        };
+
+    public override async Task<CloseRunInventoryReply> CloseRunInventory(
+        CloseRunInventoryRequest request,
+        ServerCallContext context
+    ) =>
+        new()
+        {
+            Closed = await boundary.CloseAsync(
+                ParseGuid(request.RunId, "run_id"),
+                ParseGuid(request.HeroId, "hero_id"),
+                ParseGuid(request.PlayerId, "player_id"),
+                Instant(request.EndedAt),
+                1,
+                context.CancellationToken
+            ),
+        };
+
+    private static DateTimeOffset Instant(Timestamp? value)
+    {
+        try
+        {
+            if (value != null)
+                return value.ToDateTimeOffset();
+        }
+        catch (InvalidOperationException) { }
+        throw new RpcException(
+            new Status(StatusCode.InvalidArgument, "A valid boundary timestamp is required.")
+        );
+    }
+
     public override async Task<HeroInventoryReply> GetHeroInventory(
         GetHeroInventoryRequest request,
         ServerCallContext context
@@ -124,7 +170,7 @@ public sealed class InventoryGrpcService(ISender sender)
     }
 
     private static Guid ParseGuid(string value, string field) =>
-        Guid.TryParse(value, out Guid guid)
+        Guid.TryParse(value, out Guid guid) && guid != Guid.Empty
             ? guid
             : throw new RpcException(
                 new Status(StatusCode.InvalidArgument, $"{field} must be a GUID.")

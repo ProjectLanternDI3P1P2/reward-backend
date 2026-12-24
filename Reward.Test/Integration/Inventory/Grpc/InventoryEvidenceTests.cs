@@ -2,6 +2,7 @@ using System.Text.Json;
 using FluentAssertions;
 using Google.Protobuf;
 using Grpc.Core;
+using Leaderboard.Contracts.Collection.V1;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +12,6 @@ using Reward.Application.Features.InventoryUseCase.UnequipItem;
 using Reward.Contracts.V1;
 using Reward.Domain.Entities;
 using Reward.Infrastructure.Evidence;
-using Reward.Infrastructure.Evidence.Wire;
 using Reward.Infrastructure.Messaging;
 using Reward.Infrastructure.Persistence;
 using Reward.Infrastructure.Persistence.Seeding;
@@ -39,6 +39,7 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
             ClassCode = "warrior",
         };
         var client = Fixture.CreateClient();
+        await OpenAsync(Hero, player, run, "warrior");
         (await client.RefillRunFlasksAsync(request, cancellationToken: Token))
             .Refilled.Should()
             .BeTrue();
@@ -68,6 +69,28 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
         return rows.Select(s => JsonSerializer.Deserialize<JsonElement>(s)).ToList();
     }
 
+    private async Task<OpenRunInventoryReply> OpenAsync(
+        string heroId,
+        string playerId,
+        string runId,
+        string code
+    ) =>
+        await Fixture
+            .CreateClient()
+            .OpenRunInventoryAsync(
+                new OpenRunInventoryRequest
+                {
+                    RunId = runId,
+                    HeroId = heroId,
+                    PlayerId = playerId,
+                    ClassCode = code,
+                    StartedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(
+                        DateTimeOffset.UtcNow
+                    ),
+                },
+                cancellationToken: Token
+            );
+
     private UseRunConsumableRequest Drink(Guid flask) =>
         new()
         {
@@ -79,6 +102,59 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
             UseId = Guid.NewGuid().ToString(),
             UsefulEffects = { ConsumableEffectCode.ConsumableEffectRestoreHp },
         };
+
+    [Fact]
+    public async Task Opening_and_closing_a_new_run_are_independent_of_previous_flasks()
+    {
+        await StartAsync();
+        var second = Guid.NewGuid().ToString();
+        var client = Fixture.CreateClient();
+        var replies = await Task.WhenAll(
+            OpenAsync(Hero, player, second, "warrior"),
+            OpenAsync(Hero, player, second, "warrior")
+        );
+        replies.Count(x => x.Opened).Should().Be(1);
+        var use = Drink(CombatInventorySeed.HealthPotionInstanceId);
+        use.RunId = second;
+        var used = await client.UseRunConsumableAsync(use, cancellationToken: Token);
+        used.RemainingQuantity.Should().Be(1);
+        var close = new CloseRunInventoryRequest
+        {
+            RunId = second,
+            HeroId = Hero,
+            PlayerId = player,
+            EndedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(
+                DateTimeOffset.UtcNow
+            ),
+        };
+        (await client.CloseRunInventoryAsync(close, cancellationToken: Token))
+            .Closed.Should()
+            .BeTrue();
+        (await client.CloseRunInventoryAsync(close, cancellationToken: Token))
+            .Closed.Should()
+            .BeFalse();
+        (await OpenAsync(Hero, player, second, "warrior")).Opened.Should().BeFalse();
+        (await client.UseRunConsumableAsync(use, cancellationToken: Token))
+            .AlreadyUsed.Should()
+            .BeTrue();
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        var json = await db
+            .Database.SqlQuery<string>(
+                $"""
+                SELECT body::text AS "Value" FROM inventory_evidence WHERE run_id={Guid.Parse(
+                    second
+                )} AND kind='R13'
+                """
+            )
+            .SingleAsync(Token);
+        var proof = CollectionRecords.ReadEvidence(json).R13;
+        proof.Complete.Should().BeTrue();
+        proof.StartedAt.Should().NotBeNull();
+        proof.EndedAt.Should().NotBeNull();
+        proof.UseCount.Should().Be(1);
+        proof.RefillCount.Should().Be(0);
+    }
 
     [Fact]
     public async Task Starting_empty_and_no_potion_capacity_are_distinct_from_a_missing_snapshot()
@@ -115,6 +191,7 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
             );
         request.HeroId = Guid.NewGuid().ToString();
         request.PlayerId = Guid.NewGuid().ToString();
+        await OpenAsync(request.HeroId, request.PlayerId, run, "mage");
         (await client.RefillRunFlasksAsync(request, cancellationToken: Token))
             .Refilled.Should()
             .BeTrue();
@@ -193,13 +270,14 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
             cancellationToken: Token
         );
         var id = Guid.NewGuid().ToString();
+        var commandId = Guid.NewGuid().ToString();
         var command = new ConsumeCombatConsumableRequest
         {
             HeroId = Hero,
             RunId = run,
             PlayerId = player,
             UseId = id,
-            ActionId = id,
+            ActionId = commandId,
             IdempotencyKey = id,
             RunItemId = snapshot
                 .Consumables.Single(x => x.ItemId == Flasks.LifeFlaskId.ToString())
@@ -219,12 +297,12 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
         rows.Should().HaveCount(2);
         var combat = rows.Last();
         combat.GetProperty("combat_id").GetString().Should().Be(command.CombatId);
-        combat.GetProperty("action_id").GetString().Should().Be(id);
+        combat.GetProperty("action_id").GetString().Should().Be(commandId);
         combat.GetProperty("use_seq").GetInt32().Should().Be(2);
     }
 
     [Fact]
-    public async Task Outbox_publishes_zero_then_corrects_after_a_late_debit_and_keeps_leavers()
+    public async Task Outbox_publishes_zero_rejects_new_debits_after_the_end_and_keeps_leavers()
     {
         string? address = Environment.GetEnvironmentVariable("REWARD_TEST_RABBITMQ_CONNECTION");
         if (string.IsNullOrWhiteSpace(address))
@@ -269,6 +347,12 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
         await channel.QueueBindAsync(
             input.QueueName,
             exchange,
+            InventoryEvidenceWorker.OpeningKey,
+            cancellationToken: token
+        );
+        await channel.QueueBindAsync(
+            input.QueueName,
+            exchange,
             InventoryEvidenceWorker.ClosureKey,
             cancellationToken: token
         );
@@ -300,12 +384,47 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
         try
         {
             var finisher = Guid.NewGuid().ToString();
+            var finisherPlayer = Guid.NewGuid().ToString();
+            var start = new GameEventEnvelope
+            {
+                EnvelopeVersion = 1,
+                EventVersion = 1,
+                MessageId = Guid.NewGuid().ToString(),
+                ProducerSquad = ProducerSquad.Dungeon,
+                TransactionId = run,
+                OccurredAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(
+                    DateTimeOffset.UtcNow
+                ),
+                EventType = "dungeon.dungeon-run-started",
+                DungeonRunStarted = new DungeonRunStarted
+                {
+                    DungeonId = run,
+                    Participants =
+                    {
+                        new Actor { HeroId = finisher, PlayerId = finisherPlayer },
+                        new Actor { HeroId = Hero, PlayerId = player },
+                    },
+                    Roster =
+                    {
+                        new StartingHero { HeroId = finisher, ClassCode = "mage" },
+                    },
+                },
+            };
+            for (int i = 0; i < 2; i++)
+                await channel.BasicPublishAsync(
+                    exchange,
+                    InventoryEvidenceWorker.OpeningKey,
+                    mandatory: true,
+                    basicProperties: new BasicProperties { MessageId = start.MessageId },
+                    body: start.ToByteArray(),
+                    cancellationToken: token
+                );
             var end = new GameEventEnvelope
             {
                 EnvelopeVersion = 1,
                 EventVersion = 1,
                 MessageId = Guid.NewGuid().ToString(),
-                ProducerSquad = 1,
+                ProducerSquad = ProducerSquad.Dungeon,
                 TransactionId = run,
                 OccurredAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(
                     DateTimeOffset.UtcNow
@@ -318,7 +437,7 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
                     Complete = true,
                     Participants =
                     {
-                        new Actor { HeroId = finisher, PlayerId = Guid.NewGuid().ToString() },
+                        new Actor { HeroId = finisher, PlayerId = finisherPlayer },
                     },
                     Evidence =
                     {
@@ -358,16 +477,24 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
                     cancellationToken: token
                 );
             var zero = await ReadClosureAsync(channel, output.QueueName, 1, token);
-            zero.GetProperty("use_count").GetInt32().Should().Be(0);
-            zero.GetProperty("gear_change_count").GetInt32().Should().Be(1);
-            zero.GetProperty("complete").GetBoolean().Should().BeTrue();
-            await Fixture
-                .CreateClient()
-                .UseRunConsumableAsync(Drink(flask), cancellationToken: token);
-            var late = await ReadClosureAsync(channel, output.QueueName, 2, token);
-            late.GetProperty("use_count").GetInt32().Should().Be(1);
-            late.GetProperty("last_use_seq").GetInt32().Should().Be(1);
-            (await FactsAsync("R13")).Should().HaveCount(3);
+            zero.UseCount.Should().Be(0);
+            zero.GearChangeCount.Should().Be(1);
+            zero.Complete.Should().BeTrue();
+            var snapshots = await FactsAsync("R08");
+            snapshots.Should().HaveCount(2);
+            snapshots
+                .Single(r => r.GetProperty("hero_id").GetString() == finisher)
+                .GetProperty("class_code")
+                .GetString()
+                .Should()
+                .Be("mage");
+            await Assert.ThrowsAsync<RpcException>(() =>
+                Fixture
+                    .CreateClient()
+                    .UseRunConsumableAsync(Drink(flask), cancellationToken: token)
+                    .ResponseAsync
+            );
+            (await FactsAsync("R13")).Should().HaveCount(2);
         }
         finally
         {
@@ -375,15 +502,13 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
         }
     }
 
-    private static async Task<JsonElement> ReadClosureAsync(
+    private static async Task<R13Record> ReadClosureAsync(
         IChannel channel,
         string queue,
         int revision,
         CancellationToken token
     )
     {
-        JsonElement? closure = null;
-        bool usageFound = false;
         while (true)
         {
             var delivery = await channel.BasicGetAsync(queue, true, token);
@@ -394,19 +519,12 @@ public sealed class InventoryEvidenceTests(InventoryGrpcFixture fixture)
             }
             var eventMessage = GameEventEnvelope.Parser.ParseFrom(delivery.Body.Span);
             eventMessage.MessageId.Should().Be(delivery.BasicProperties.MessageId);
-            eventMessage.ProducerSquad.Should().Be(4);
-            var row = JsonSerializer.Deserialize<JsonElement>(
-                eventMessage.EvidenceBatch.RecordsJson
-            )[0];
-            var kind = row.GetProperty("event").GetString();
-            if (eventMessage.EvidenceBatch.HeroId != Hero)
+            eventMessage.ProducerSquad.Should().Be(ProducerSquad.Rewards);
+            if (eventMessage.TypedEvidence.HeroId != Hero)
                 continue;
-            if (kind == "R07")
-                usageFound = true;
-            if (kind == "R13" && row.GetProperty("revision").GetInt32() == revision)
-                closure = row;
-            if (closure.HasValue && (revision == 1 || usageFound))
-                return closure.Value;
+            var closure = eventMessage.TypedEvidence.Records.Single().R13;
+            if (closure?.Revision == revision)
+                return closure;
         }
     }
 }

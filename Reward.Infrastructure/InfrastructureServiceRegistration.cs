@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Reward.Application.Features.RewardUseCase.RecordCombatXp;
 using Reward.Application.Ports;
 using Reward.Domain.Services;
 using Reward.Infrastructure.Evidence;
@@ -40,6 +41,8 @@ public static class InfrastructureServiceRegistration
             .AddSingleton<IRandomSource, CryptoRandomSource>()
             .AddTransient(typeof(IPipelineBehavior<,>), typeof(CommandTransactionBehavior<,>))
             .AddScoped<InventoryJournal>()
+            .AddScoped<InventoryBoundary>()
+            .AddScoped<ICombatLootSettlement, CombatLootSettlement>()
             .AddEfConnection()
             .AddRepositories()
             .AddHostedService<CatalogueInitializer>()

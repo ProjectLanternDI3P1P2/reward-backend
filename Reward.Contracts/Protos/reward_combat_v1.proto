@@ -107,7 +107,8 @@ message ConsumeCombatConsumableRequest {
   string run_item_id = 3;
   // Globally unique operation key. Retry the same request with the same key.
   string idempotency_key = 4;
-  // For a recorded command, both IDs name the same action, even on retries.
+  // The use identifies a debit, the action identifies its initiating command.
+  // A single-item command can use the same UUID for both. Preserve both on retries.
   optional string combat_id = 5;
   optional string use_id = 6;
   optional string action_id = 7;

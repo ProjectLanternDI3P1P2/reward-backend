@@ -22,4 +22,9 @@ public interface IHeroProfileClient
     );
 }
 
-public sealed record HeroProfile(Guid HeroId, int Level, IReadOnlySet<string> ClassTags);
+public sealed record HeroProfile(
+    Guid HeroId,
+    int Level,
+    IReadOnlySet<string> ClassTags,
+    Guid? PlayerId = null
+);

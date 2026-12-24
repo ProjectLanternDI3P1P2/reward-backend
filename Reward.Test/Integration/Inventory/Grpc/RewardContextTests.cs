@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
+using Leaderboard.Contracts.Collection.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -9,7 +10,6 @@ using Npgsql;
 using RabbitMQ.Client;
 using Reward.Domain.Entities;
 using Reward.Infrastructure.Evidence;
-using Reward.Infrastructure.Evidence.Wire;
 using Reward.Infrastructure.Messaging;
 using Reward.Infrastructure.Persistence;
 using Reward.Infrastructure.Persistence.Seeding;
@@ -132,6 +132,77 @@ public sealed class RewardContextTests(InventoryGrpcFixture fixture)
         await db.SaveChangesAsync(Token);
         await tx.CommitAsync(Token);
         return entry.Id;
+    }
+
+    [Fact]
+    public async Task Accounting_category_does_not_replace_the_actual_gameplay_origin_or_its_actor()
+    {
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        var wallet = await OpenAsync(db);
+        var entry = new WalletLedgerEntry
+        {
+            Id = Guid.NewGuid(),
+            WalletId = wallet.Id,
+            Delta = 2.3m,
+            OperationKey = Guid.NewGuid().ToString(),
+            SourceId = Guid.NewGuid(),
+            OriginKind = "Boss",
+            TransactionSource = "gameplay",
+            HeroId = Guid.NewGuid(),
+            RunId = Guid.NewGuid(),
+            CombatId = Guid.NewGuid(),
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        wallet.Balance += entry.Delta;
+        db.Add(entry);
+        await db.SaveChangesAsync(Token);
+        var row = (await ReadAsync(db, "R11")).Single(r =>
+            r.GetProperty("kind").GetString() == "credit"
+        );
+        var typed = CollectionRecords.ReadContext(row.GetRawText()).R11;
+        typed.OriginKind.Should().Be("boss");
+        typed.TransactionSource.Should().Be("gameplay");
+        typed.DeltaMinor.Should().Be(230);
+        typed.HeroId.Should().Be(entry.HeroId.ToString());
+        typed.CombatId.Should().Be(entry.CombatId.ToString());
+        typed.RunId.Should().Be(entry.RunId.ToString());
+        typed.SourceId.Should().Be(entry.SourceId.ToString());
+        await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlAsync(
+                $"DELETE FROM wallet_ledger_entry WHERE id={entry.Id}",
+                Token
+            )
+        );
+    }
+
+    [Fact]
+    public async Task Gear_in_a_catalogue_transaction_uses_the_effective_revision()
+    {
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        await SeedAsync(db);
+        await using var tx = await db.Database.BeginTransactionAsync(Token);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            UPDATE item SET level_required=level_required+1 WHERE id={ConsumableCatalogueSeed.HealthPotionId}
+            """,
+            Token
+        );
+        var run = Guid.NewGuid();
+        await scope
+            .ServiceProvider.GetRequiredService<Reward.Infrastructure.Evidence.InventoryBoundary>()
+            .OpenAsync(run, Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, "mage", Token);
+        await tx.CommitAsync(Token);
+        var row = await db
+            .Database.SqlQuery<string>(
+                $"""
+                SELECT body::text AS "Value" FROM inventory_evidence WHERE run_id={run} AND kind='R08'
+                """
+            )
+            .SingleAsync(Token);
+        CollectionRecords.ReadEvidence(row).R08.CatalogVersion.Should().Be(3);
+        (await ReadAsync(db, "R09")).Should().HaveCount(2);
     }
 
     [Fact]
@@ -367,17 +438,15 @@ public sealed class RewardContextTests(InventoryGrpcFixture fixture)
                 var msg = GameEventEnvelope.Parser.ParseFrom(delivery.Body.Span);
                 msg.MessageId.Should().Be(delivery.BasicProperties.MessageId);
                 ids.Remove(Guid.Parse(msg.MessageId)).Should().BeTrue();
-                msg.ProducerSquad.Should().Be(4);
+                msg.ProducerSquad.Should().Be(ProducerSquad.Rewards);
                 msg.HasCorrelationId.Should().BeTrue();
-                msg.EvidenceBatch.Should().BeNull();
-                var row = JsonSerializer.Deserialize<JsonElement>(msg.ContextRecord.RecordJson);
-                var kind = row.GetProperty("event").GetString();
-                if (kind == "R09")
+                msg.TypedEvidence.Should().BeNull();
+                if (msg.TypedContext.R09 != null)
                     delivery.RoutingKey.Should().Be("rewards.item-catalog-published.v1");
                 else
                 {
                     delivery.RoutingKey.Should().Be("rewards.wallet-entry-posted.v1");
-                    msg.TransactionId.Should().Be(row.GetProperty("transaction_id").GetString());
+                    msg.TransactionId.Should().Be(msg.TypedContext.R11.TransactionId);
                     msg.CorrelationId.Should().Be(wallet.Id.ToString());
                 }
             }

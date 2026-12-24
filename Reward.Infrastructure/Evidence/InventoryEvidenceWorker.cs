@@ -1,5 +1,6 @@
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
+using Leaderboard.Contracts.Collection.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,7 +10,6 @@ using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using Reward.Domain.Exceptions;
 using Reward.Domain.Services;
-using Reward.Infrastructure.Evidence.Wire;
 using Reward.Infrastructure.Messaging;
 using Reward.Infrastructure.Persistence;
 
@@ -26,6 +26,7 @@ public sealed class InventoryEvidenceWorker(
     private readonly RabbitMqOptions settings = options.Value;
     public const string RoutingKey = "rewards.evidence-batch.v1";
     public const string ClosureKey = "dungeon.dungeon-run-ended.v1";
+    public const string OpeningKey = "dungeon.dungeon-run-started.v1";
 
     protected override Task ExecuteAsync(CancellationToken token) =>
         Task.WhenAll(
@@ -86,7 +87,7 @@ public sealed class InventoryEvidenceWorker(
     private sealed record Pending(
         Guid Id,
         Guid Transaction,
-        Guid ScopeId,
+        Guid? ScopeId,
         Guid? Hero,
         Guid? Player,
         DateTimeOffset At,
@@ -101,20 +102,21 @@ public sealed class InventoryEvidenceWorker(
                 EnvelopeVersion = 1,
                 MessageId = Id.ToString(),
                 TransactionId = Transaction.ToString(),
-                ProducerSquad = 4,
+                ProducerSquad = ProducerSquad.Rewards,
                 EventVersion = 1,
                 OccurredAt = Timestamp.FromDateTimeOffset(At),
             };
             if (Hero is { } hero && Player is { } player)
             {
                 envelope.EventType = "rewards.evidence-batch";
-                envelope.EvidenceBatch = new EvidenceBatch
+                envelope.TypedEvidence = new TypedEvidenceBatch
                 {
-                    RunId = ScopeId.ToString(),
                     HeroId = hero.ToString(),
                     PlayerId = player.ToString(),
-                    RecordsJson = "[" + Body + "]",
+                    Records = { CollectionRecords.ReadEvidence(Body) },
                 };
+                if (ScopeId is { } run)
+                    envelope.TypedEvidence.RunId = run.ToString();
             }
             else
             {
@@ -124,8 +126,8 @@ public sealed class InventoryEvidenceWorker(
                     "R11" => "rewards.wallet-entry-posted",
                     _ => throw new InvalidOperationException("Unsupported reward context"),
                 };
-                envelope.CorrelationId = ScopeId.ToString();
-                envelope.ContextRecord = new ContextRecord { RecordJson = Body };
+                envelope.CorrelationId = ScopeId!.Value.ToString();
+                envelope.TypedContext = CollectionRecords.ReadContext(Body);
             }
             return envelope;
         }
@@ -154,11 +156,11 @@ public sealed class InventoryEvidenceWorker(
             .SingleOrDefaultAsync(token);
         if (row == null)
             return false;
-        var envelope = row.Envelope();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         try
         {
+            var envelope = row.Envelope();
             await channel.BasicPublishAsync(
                 settings.ExchangeName,
                 envelope.EventType + ".v1",
@@ -215,7 +217,10 @@ public sealed class InventoryEvidenceWorker(
         {
             try
             {
-                if (delivery.RoutingKey == ClosureKey && await ReceiveAsync(delivery, token))
+                if (
+                    delivery.RoutingKey is ClosureKey or OpeningKey
+                    && await ReceiveAsync(delivery, token)
+                )
                     await channel.BasicAckAsync(delivery.DeliveryTag, false, token);
                 else
                     await channel.BasicRejectAsync(delivery.DeliveryTag, false, token);
@@ -233,6 +238,19 @@ public sealed class InventoryEvidenceWorker(
     private static bool ValidId(string id) =>
         Guid.TryParseExact(id, "D", out var value) && value != Guid.Empty && value.ToString() == id;
 
+    private static bool ValidTime(Timestamp time)
+    {
+        try
+        {
+            _ = time.ToDateTimeOffset();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     private async Task<bool> ReceiveAsync(BasicDeliverEventArgs delivery, CancellationToken token)
     {
         GameEventEnvelope message;
@@ -244,24 +262,86 @@ public sealed class InventoryEvidenceWorker(
         {
             return false;
         }
-        var end = message.DungeonRunEnded;
         if (
-            end == null
-            || message.ProducerSquad != 1
+            message.ProducerSquad != ProducerSquad.Dungeon
             || message.EventVersion != 1
             || message.EnvelopeVersion != 1
-            || message.EventType != "dungeon.dungeon-run-ended"
+            || message.EventType + ".v1" != delivery.RoutingKey
             || !ValidId(message.MessageId)
             || !ValidId(message.TransactionId)
             || message.OccurredAt == null
+            || !ValidTime(message.OccurredAt)
             || message.MessageId != delivery.BasicProperties.MessageId
-            || !ValidId(end.DungeonId)
+        )
+            return false;
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        var boundary = scope.ServiceProvider.GetRequiredService<InventoryBoundary>();
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        try
+        {
+            if (delivery.RoutingKey == OpeningKey && message.DungeonRunStarted is { } start)
+            {
+                if (
+                    !ValidId(start.DungeonId)
+                    || start.Participants.Count is < 1 or > 4
+                    || start.Participants.Any(a => !ValidId(a.PlayerId) || !ValidId(a.HeroId))
+                    || start.Participants.Select(a => a.HeroId).Distinct().Count()
+                        != start.Participants.Count
+                    || start.Roster.Select(a => a.HeroId).Distinct().Count() != start.Roster.Count
+                )
+                    return false;
+                foreach (var actor in start.Participants.OrderBy(a => Guid.Parse(a.HeroId)))
+                {
+                    var member = start.Roster.SingleOrDefault(r => r.HeroId == actor.HeroId);
+                    await boundary.OpenAsync(
+                        Guid.Parse(start.DungeonId),
+                        Guid.Parse(actor.HeroId),
+                        Guid.Parse(actor.PlayerId),
+                        message.OccurredAt.ToDateTimeOffset(),
+                        member is { HasClassCode: true } ? member.ClassCode : null,
+                        token
+                    );
+                }
+            }
+            else if (
+                delivery.RoutingKey != ClosureKey
+                || message.DungeonRunEnded is not { } end
+                || !await CloseRosterAsync(
+                    boundary,
+                    end,
+                    message.OccurredAt.ToDateTimeOffset(),
+                    token
+                )
+            )
+                return false;
+        }
+        catch (ConsumptionIdempotencyKeyConflictException)
+        {
+            // A contradictory hero/player pair is a permanent error. Roll back the roster and reject.
+            return false;
+        }
+        await tx.CommitAsync(token);
+        return true;
+    }
+
+    private static async Task<bool> CloseRosterAsync(
+        InventoryBoundary boundary,
+        DungeonRunEnded end,
+        DateTimeOffset ended,
+        CancellationToken token
+    )
+    {
+        if (
+            !ValidId(end.DungeonId)
             || end.CompletionRevision > int.MaxValue
             || end.Participants.Count is < 1 or > 4
             || end.Participants.Any(a => !ValidId(a.PlayerId) || !ValidId(a.HeroId))
             || end.Participants.Select(a => a.HeroId).Distinct().Count() != end.Participants.Count
             || end.Evidence.Count > 4
-            || end.Evidence.Any(a => !ValidId(a.HeroId))
+            || end.Evidence.Any(a =>
+                !ValidId(a.HeroId) || (a.PresenceUntil != null && !ValidTime(a.PresenceUntil))
+            )
             || end.Evidence.Select(a => a.HeroId).Distinct().Count() != end.Evidence.Count
         )
             return false;
@@ -276,28 +356,21 @@ public sealed class InventoryEvidenceWorker(
         )
             return false;
         var run = Guid.Parse(end.DungeonId);
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
-        await using var tx = await db.Database.BeginTransactionAsync(token);
         // Leavers have no terminal Actor. Use the owner from the entry snapshot for those heroes.
         foreach (var hero in roster.Union(participants.Keys).Order())
         {
-            var stream = new InventoryStream(db, run, hero);
-            try
-            {
-                await stream.LockAsync(
-                    participants.TryGetValue(hero, out var owner) ? owner : null,
-                    token
-                );
-            }
-            catch (ConsumptionIdempotencyKeyConflictException)
-            {
-                // A contradictory hero/player pair is a permanent error. Roll back the roster and reject.
-                return false;
-            }
-            await stream.CloseAsync(Math.Max(1, (int)end.CompletionRevision), clock.UtcNow, token);
+            var until = end
+                .Evidence.FirstOrDefault(e => Guid.Parse(e.HeroId) == hero)
+                ?.PresenceUntil;
+            await boundary.CloseAsync(
+                run,
+                hero,
+                participants.TryGetValue(hero, out var owner) ? owner : null,
+                until?.ToDateTimeOffset() ?? ended,
+                Math.Max(1, (int)end.CompletionRevision),
+                token
+            );
         }
-        await tx.CommitAsync(token);
         return true;
     }
 }

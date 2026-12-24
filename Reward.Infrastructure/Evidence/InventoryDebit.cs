@@ -3,8 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Reward.Application.Features.InventoryUseCase.CaptureCombatInventorySnapshot;
 using Reward.Application.Features.InventoryUseCase.ConsumeCombatConsumable;
 using Reward.Application.Features.InventoryUseCase.ConsumeConsumable;
-using Reward.Application.Messaging;
-using Reward.Contracts.Events.V1;
 using Reward.Domain.Entities;
 using Reward.Domain.Exceptions;
 using Reward.Infrastructure.Persistence;
@@ -18,6 +16,7 @@ internal sealed record InventoryDebit(
     Guid ItemRef,
     Guid UseId,
     Guid? Combat,
+    Guid? Action,
     string Key
 )
 {
@@ -25,13 +24,22 @@ internal sealed record InventoryDebit(
         request switch
         {
             ConsumeConsumableCommand { RunId: { } run, UseId: { } id, PlayerId: { } player } c =>
-                new(run, c.HeroId, player, c.ItemInstanceId, id, null, c.IdempotencyKey),
+                new(run, c.HeroId, player, c.ItemInstanceId, id, null, null, c.IdempotencyKey),
             ConsumeCombatConsumableCommand
             {
                 CombatId: { } combat,
                 UseId: { } id,
                 PlayerId: { } player
-            } c => new(c.RunId, c.HeroId, player, c.RunItemId, id, combat, c.IdempotencyKey),
+            } c => new(
+                c.RunId,
+                c.HeroId,
+                player,
+                c.RunItemId,
+                id,
+                combat,
+                c.ActionId,
+                c.IdempotencyKey
+            ),
             _ => null,
         };
 
@@ -42,6 +50,7 @@ internal sealed record InventoryDebit(
         Guid Player,
         Guid ItemRef,
         Guid? Combat,
+        Guid? Action,
         int Remaining,
         DateTimeOffset AppliedAt,
         string Effects
@@ -61,7 +70,7 @@ internal sealed record InventoryDebit(
             .Database.SqlQuery<Receipt>(
                 $"""
                 SELECT use_id AS "UseId",run_id AS "Run",hero_id AS "Hero",player_id AS "Player",
-                       item_ref AS "ItemRef",combat_id AS "Combat",remaining AS "Remaining",
+                       item_ref AS "ItemRef",combat_id AS "Combat",action_id AS "Action",remaining AS "Remaining",
                        applied_at AS "AppliedAt",effects::text AS "Effects"
                 FROM inventory_use_receipts WHERE use_id={UseId} OR key={Key}
                 """
@@ -78,6 +87,7 @@ internal sealed record InventoryDebit(
             || prior.ItemRef != ItemRef
             || prior.Run != Run
             || prior.Combat != Combat
+            || prior.Action != Action
         )
             throw new ConsumptionIdempotencyKeyConflictException();
         return Combat.HasValue
@@ -115,32 +125,27 @@ internal sealed record InventoryDebit(
         )
             throw new ConsumptionIdempotencyKeyConflictException();
         // An old command without a receipt must not spend a unit from the next run's bag.
-        var bag = db.Inventories.Local.Single(i => i.HeroId == Hero);
-        if (bag.FlasksRunId is { } current && current != Run)
+        if (!await InventoryBoundary.AcceptsAsync(db, Hero, Run, token))
             throw new RunInventorySessionNotFoundException(Hero, Run);
-        var outbox = db
-            .ChangeTracker.Entries<OutboxMessage>()
-            .Single(e =>
-                e.State == EntityState.Added
-                && e.Entity.Type == InventoryOutboxMessages.ItemConsumedEventType
-                && e.Entity.CausationId == Key
-            )
-            .Entity;
-        var debit = InventoryItemConsumed.Parser.ParseFrom(outbox.Payload);
-        var item = db.Items.Local.Single(i => i.Id == Guid.Parse(debit.ItemId));
-        var effects = ConsumableEffectView.From(item);
+        var debit = result switch
+        {
+            ConsumeConsumableResult { Debit: { } used } => used,
+            ConsumeCombatConsumableResult { Debit: { } used } => used,
+            _ => throw new InvalidOperationException("Identified use returned no bag debit."),
+        };
+        var effects = debit.Effects;
         var remaining = result is ConsumeCombatConsumableResult c
             ? c.RemainingQuantity
             : debit.RemainingQuantity;
-        var at = outbox.OccurredAtUtc;
+        var at = debit.AppliedAt;
         // PostgreSQL timestamps are precise to a microsecond. Return the same value on replay.
         at = at.AddTicks(-(at.Ticks % 10));
         var stream = new InventoryStream(db, Run, Hero);
         await stream.LockAsync(Player, token);
         await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO inventory_use_receipts(use_id,key,run_id,hero_id,player_id,item_ref,combat_id,remaining,applied_at,effects)
-            VALUES ({UseId},{Key},{Run},{Hero},{Player},{ItemRef},{Combat},{remaining},{at},
+            INSERT INTO inventory_use_receipts(use_id,key,run_id,hero_id,player_id,item_ref,combat_id,action_id,remaining,applied_at,effects)
+            VALUES ({UseId},{Key},{Run},{Hero},{Player},{ItemRef},{Combat},{Action},{remaining},{at},
                     {JsonSerializer.Serialize(effects, InventoryStream.Json)}::jsonb)
             """,
             token
@@ -150,13 +155,13 @@ internal sealed record InventoryDebit(
             new
             {
                 UseId,
-                ItemId = item.Id,
+                debit.ItemId,
                 debit.ItemInstanceId,
                 CombatId = Combat,
-                ActionId = Combat.HasValue ? (Guid?)UseId : null,
+                ActionId = Action,
                 AppliedAt = at,
                 Context = Combat.HasValue ? "combat" : "exploration",
-                IsFlask = Flasks.IsFlask(item.Id),
+                IsFlask = Flasks.IsFlask(debit.ItemId),
                 Quantity = 1,
                 debit.RemainingQuantity,
                 EffectCodes = effects.Select(x => x.EffectCode),
@@ -170,11 +175,13 @@ internal sealed record InventoryDebit(
         return result is ConsumeCombatConsumableResult combat
             ? combat with
             {
+                Debit = null,
                 UseId = UseId,
                 AppliedAt = at,
             }
             : ((ConsumeConsumableResult)result) with
             {
+                Debit = null,
                 UseId = UseId,
                 AppliedAt = at,
             };
