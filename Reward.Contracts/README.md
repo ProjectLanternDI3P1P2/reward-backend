@@ -9,7 +9,7 @@ Configure the organisation's GitHub Packages NuGet source, then pin a released
 version of the package:
 
 ```xml
-<PackageReference Include="Reward.Contracts" Version="[11.1.0-e.2]" />
+<PackageReference Include="Reward.Contracts" Version="[12.1.0-e.1]" />
 ```
 
 For a C# gRPC consumer, also reference `Grpc.Net.Client`, create a channel for the
