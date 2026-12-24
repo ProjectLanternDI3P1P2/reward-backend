@@ -3,5 +3,7 @@ namespace Reward.Application.Features.InventoryUseCase.ConsumeCombatConsumable;
 public sealed record ConsumeCombatConsumableResult(
     Guid RunItemId,
     int RemainingQuantity,
-    bool AlreadyConsumed
+    bool AlreadyConsumed,
+    Guid? UseId = null,
+    DateTimeOffset? AppliedAt = null
 );

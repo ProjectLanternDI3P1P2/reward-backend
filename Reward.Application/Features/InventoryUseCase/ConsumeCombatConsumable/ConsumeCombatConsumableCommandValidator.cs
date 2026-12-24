@@ -7,6 +7,20 @@ public sealed class ConsumeCombatConsumableCommandValidator
 {
     public ConsumeCombatConsumableCommandValidator()
     {
+        When(
+            command =>
+                command.UseId.HasValue
+                || command.PlayerId.HasValue
+                || command.ActionId.HasValue
+                || command.CombatId.HasValue,
+            () =>
+            {
+                RuleFor(command => command.UseId).NotNull().NotEqual(Guid.Empty);
+                RuleFor(command => command.PlayerId).NotNull().NotEqual(Guid.Empty);
+                RuleFor(command => command.CombatId).NotNull().NotEqual(Guid.Empty);
+                RuleFor(command => command.ActionId).NotNull().Equal(command => command.UseId);
+            }
+        );
         RuleFor(command => command.HeroId).NotEmpty();
         RuleFor(command => command.RunId).NotEmpty();
         RuleFor(command => command.RunItemId).NotEmpty();

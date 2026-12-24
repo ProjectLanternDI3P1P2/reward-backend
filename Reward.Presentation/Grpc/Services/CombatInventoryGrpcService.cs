@@ -49,7 +49,11 @@ public sealed class CombatInventoryGrpcService(ISender sender)
             ParseGuid(request.HeroId, "hero_id"),
             ParseGuid(request.RunId, "run_id"),
             ParseGuid(request.RunItemId, "run_item_id"),
-            request.IdempotencyKey
+            request.IdempotencyKey,
+            request.HasCombatId ? ParseGuid(request.CombatId, "combat_id") : null,
+            request.HasUseId ? ParseGuid(request.UseId, "use_id") : null,
+            request.HasActionId ? ParseGuid(request.ActionId, "action_id") : null,
+            request.HasPlayerId ? ParseGuid(request.PlayerId, "player_id") : null
         );
 
     private static CombatInventorySnapshot ToReply(CombatInventoryView inventory)
@@ -75,6 +79,8 @@ public sealed class CombatInventoryGrpcService(ISender sender)
         {
             RunItemId = result.RunItemId.ToString(),
             RemainingQuantity = result.RemainingQuantity,
+            UseId = result.UseId?.ToString() ?? string.Empty,
+            AppliedAt = result.AppliedAt is { } at ? Timestamp.FromDateTimeOffset(at) : null,
         };
 
     private static CombatWeapon ToWeapon(CombatWeaponView view)

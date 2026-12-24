@@ -5,6 +5,9 @@ public sealed class RabbitMqOptions
     public const string SectionName = "RabbitMq";
 
     public bool Enabled { get; init; }
+    public bool PublishInventoryFacts { get; init; }
+    public bool ConsumeRunClosures { get; init; }
+    public string RunClosureQueueName { get; init; } = "reward.dungeon-run-ended";
     public bool PublishCombatConfirmations { get; init; }
     public bool ConsumeCombatXp { get; init; }
     public string CombatResolvedQueueName { get; init; } = "reward.combat-resolved";

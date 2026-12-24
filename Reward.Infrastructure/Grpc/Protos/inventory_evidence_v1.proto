@@ -1,0 +1,35 @@
+syntax = "proto3";
+package reward.inventory.evidence.v1;
+option csharp_namespace = "Reward.Infrastructure.Evidence.Wire";
+import "google/protobuf/timestamp.proto";
+
+// Wire subset of Leaderboard's collection_events_v1.proto.
+message GameEventEnvelope {
+  uint32 envelope_version = 1;
+  string message_id = 2;
+  string transaction_id = 3;
+  uint32 producer_squad = 4;
+  string event_type = 5;
+  uint32 event_version = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+  oneof payload {
+    DungeonRunEnded dungeon_run_ended = 22;
+    EvidenceBatch evidence_batch = 38;
+  }
+}
+message EvidenceBatch {
+  string run_id = 1;
+  string hero_id = 2;
+  string player_id = 3;
+  optional string combat_id = 4;
+  string records_json = 5;
+}
+message DungeonRunEnded {
+  string dungeon_id = 1;
+  repeated Actor participants = 5;
+  optional uint32 completion_revision = 6;
+  repeated FinalHero evidence = 9;
+  optional bool complete = 11;
+}
+message Actor { string player_id = 1; string hero_id = 2; }
+message FinalHero { optional string hero_id = 1; }

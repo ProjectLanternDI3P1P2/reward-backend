@@ -13,7 +13,8 @@ var builder = WebApplication.CreateBuilder(
 builder.ConfigureApi();
 builder.ConfigureTelemetry();
 
-builder.Services.AddInfrastructureServices(builder.Configuration).AddApplicationServices();
+// Authorize and validate requests before the transaction can return a cached receipt.
+builder.Services.AddApplicationServices().AddInfrastructureServices(builder.Configuration);
 
 var app = builder.Build();
 
