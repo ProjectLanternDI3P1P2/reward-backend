@@ -1,5 +1,18 @@
 # Changelog
 
+## [13.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v12.0.0...contracts-v13.0.0) (2026-12-25)
+
+
+### Added
+
+* **contracts:** expose run inventory boundaries and combat loot attribution ([ddb499d](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/ddb499dd56af135afdf2629375f68242307dcc9b))
+* **contracts:** include verified player identity in hero ownership replies ([531a41e](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/531a41e8e4373b046d5d64426be8c987567b46d3))
+
+
+### Fixed
+
+* **reward:** reconcile inventory, loot and wallet evidence ([4301f60](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/4301f60575093ffe39f2a74ad57fc08aa299acd9))
+
 ## [12.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v11.0.0...contracts-v12.0.0) (2026-12-24)
 
 
