@@ -45,3 +45,42 @@ Avec **deux ou plus** :
    rejeu est répondu depuis les récompenses enregistrées, même si la table de butin a disparu.
 
 Un coffre ne change pas : il revient au héros qui l'ouvre.
+
+
+## Attribution au règlement du combat
+
+Le D04 officiel de Dungeon identifie les ennemis vaincus. Reward valide les
+identifiants, les participants et les ennemis avant de décider du traitement.
+
+| D04 valide | Décision |
+|---|---|
+| Simulation explicite (`is_simulated=true`) | Acquittement sans XP, R18 ou butin, y compris pour une victoire. |
+| Défaite | Aucun gain. |
+| Victoire sans indicateur de simulation ou sans liste de vaincus | Traitement historique de l’XP et de R18, aucun tirage d’objet. |
+| Victoire avec `is_simulated=false` explicite et vaincus | Tirage par ennemi selon sa table de monstre ou de boss, pour les héros éligibles. Sans survivant, seul R18 indique l’absence de bénéficiaires. |
+
+Un message malformé rejoint la file de rejet, même s’il déclare une simulation.
+Les attributions du D04, les lignes R02, la décision d’XP et R18 partagent une
+transaction. Un échec annule ces écritures ensemble. Aucun barème d’or n’est introduit.
+
+## Rejeu et compatibilité du RPC
+
+Le registre `reward_enemy_settlement` réserve un tirage par couple `run_id` et
+`enemy_id` pour D04 et `GrantEnemyLoot`. La première attribution validée fait
+foi, même si les deux arrivées sont concurrentes. Pour chaque objet distribué,
+R02 garde le `combat_id` quand il était connu lors du crédit. Une livraison
+ultérieure ne réécrit pas les anciennes lignes.
+
+Le RPC vérifie les couples héros et joueur éligibles avant de rendre un résultat
+déjà obtenu. Une table, un type d’ennemi ou un identifiant de combat en conflit
+avec un reçu connu entraîne un refus. Les anciennes récompenses appliquées
+restent reconnues par leur partie et leur cause, même sans reçu. Elles ne
+permettent pas de reconstituer une ancienne table ou un combat inconnu.
+
+Un tirage refusé pour **sac plein est définitif** pour cet ennemi dans cette
+partie. Le RPC retourne de nouveau les héros concernés, même après libération
+d’une place. Aucun objet ni R02 n’est créé pour un objet perdu. Une défaite,
+un groupe sans bénéficiaire, une requête invalide ou un échec technique ne
+réservent aucun tirage. D04 distingue les parties qui réutilisent une carte.
+Le RPC sans `combat_id` conserve sa clé historique et peut refuser la réutilisation
+du même identifiant d’ennemi par un même héros dans une autre partie.

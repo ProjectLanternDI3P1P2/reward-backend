@@ -7,7 +7,7 @@ using Reward.Infrastructure.Persistence;
 namespace Reward.Infrastructure.Evidence;
 
 /// <summary>One row lock serializes all facts and closure revisions for a run and hero.</summary>
-public sealed class InventoryStream(RewardDbContext db, Guid run, Guid hero)
+public sealed class InventoryStream(RewardDbContext db, Guid? run, Guid hero)
 {
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -29,6 +29,12 @@ public sealed class InventoryStream(RewardDbContext db, Guid run, Guid hero)
             throw new InvalidOperationException(
                 "Inventory evidence requires the command transaction."
             );
+        if (run == null)
+        {
+            // Outside a run the equipment command already owns the inventory row lock.
+            state = new State(player, 0);
+            return;
+        }
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO inventory_run_evidence (run_id,hero_id,player_id) VALUES ({run},{hero},{player})
@@ -53,7 +59,7 @@ public sealed class InventoryStream(RewardDbContext db, Guid run, Guid hero)
             .Database.SqlQuery<int>(
                 $"""
                 SELECT count(*)::int AS "Value" FROM inventory_evidence
-                WHERE run_id={run} AND hero_id={hero} AND kind={kind}
+                WHERE run_id IS NOT DISTINCT FROM {run} AND hero_id={hero} AND kind={kind}
                 """
             )
             .SingleAsync(token);
@@ -80,7 +86,10 @@ public sealed class InventoryStream(RewardDbContext db, Guid run, Guid hero)
         }
         var body = JsonSerializer.SerializeToNode(record, Json)!.AsObject();
         body["event"] = kind;
-        body["run_id"] = run;
+        if (run.HasValue)
+            body["run_id"] = run.Value;
+        else if (kind != "R06")
+            throw new InvalidOperationException("Only gear changes may occur outside a run.");
         body["hero_id"] = hero;
         body["player_id"] = player;
         body["occurred_at"] = at;
@@ -99,7 +108,10 @@ public sealed class InventoryStream(RewardDbContext db, Guid run, Guid hero)
             return;
         await db.Database.ExecuteSqlAsync(
             $"""
-            UPDATE inventory_run_evidence SET closed_revision={revision}, closed_at={at}
+            UPDATE inventory_run_evidence s SET closed_revision={revision}, closed_at={at},
+                complete=s.complete AND NOT EXISTS (
+                    SELECT FROM inventory_evidence e WHERE e.hero_id=s.hero_id AND e.run_id=s.run_id
+                        AND e.kind='R06' AND e.occurred_at>{at})
             WHERE run_id={run} AND hero_id={hero}
             """,
             token
@@ -120,6 +132,7 @@ public sealed class InventoryStream(RewardDbContext db, Guid run, Guid hero)
                 jsonb_strip_nulls(jsonb_build_object(
                     'event','R13','run_id',s.run_id,'hero_id',s.hero_id,'player_id',s.player_id,
                     'occurred_at',{at}::timestamptz,'revision',count(*) FILTER(WHERE kind='R13')+1,
+                    'started_at',s.started_at,'ended_at',s.closed_at,
                     'exploration_use_count',count(*) FILTER(WHERE kind='R07' AND body->>'context'='exploration'),
                     'combat_use_count',count(*) FILTER(WHERE kind='R07' AND body->>'context'='combat'),
                     'refill_count',count(*) FILTER(WHERE kind='R15'),
@@ -127,8 +140,8 @@ public sealed class InventoryStream(RewardDbContext db, Guid run, Guid hero)
                     'grant_line_count',count(*) FILTER(WHERE kind='R02'),
                     'gear_change_count',count(*) FILTER(WHERE kind='R06'),
                     'initial_snapshot_id',max(body->>'snapshot_id') FILTER(WHERE kind='R08'),
-                    'complete',s.complete AND count(*) FILTER(WHERE kind='R08' AND body->>'complete'='true')=1
-                           AND count(*) FILTER(WHERE kind='R15')=1,
+                    'complete',s.complete AND s.started_at IS NOT NULL AND s.started_at<=s.closed_at
+                           AND count(*) FILTER(WHERE kind='R08' AND body->>'complete'='true')=1,
                     'last_use_seq',count(*) FILTER(WHERE kind='R07'),
                     'last_gear_seq',count(*) FILTER(WHERE kind='R06'),
                     'last_grant_seq',count(*) FILTER(WHERE kind='R02')))

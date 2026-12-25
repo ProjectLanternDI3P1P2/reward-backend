@@ -8,5 +8,6 @@ public sealed record ConsumeConsumableResult(
     bool AlreadyConsumed,
     IReadOnlyList<ConsumableEffectView> Effects,
     Guid? UseId = null,
-    DateTimeOffset? AppliedAt = null
+    DateTimeOffset? AppliedAt = null,
+    BagDebit? Debit = null
 );

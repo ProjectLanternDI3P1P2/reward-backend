@@ -39,6 +39,7 @@ public sealed class CombatResolutionDecoderTests
             x => x.OccurredAt = null,
             x => x.OccurredAt.Nanos = -1,
             x => x.Participants[1].HeroId = x.Participants[0].HeroId,
+            x => x.Participants[1].PlayerId = x.Participants[0].PlayerId,
             x => x.Participants[1].HeroId = "",
             x => x.Participants[0].PlayerId = "",
             x => x.Participants[0].StateKnown = false,
@@ -50,7 +51,26 @@ public sealed class CombatResolutionDecoderTests
             CombatResolved input = CombatFixture.Victory();
             invalidate(input);
             CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId).Should().BeNull();
+            input.IsSimulated = true;
+            CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId).Should().BeNull();
         }
+    }
+
+    [Theory]
+    [InlineData(null, true, 0)]
+    [InlineData(false, false, 0)]
+    [InlineData(true, true, 0)]
+    [InlineData(false, true, 1)]
+    public void Only_explicit_real_victories_plan_loot(bool? simulated, bool won, int grants)
+    {
+        var input = CombatFixture.Victory();
+        if (simulated.HasValue)
+            input.IsSimulated = simulated.Value;
+        input.Won = won;
+        input.DefeatedMonsters.Add(new DefeatedMonster { ElementId = Guid.NewGuid().ToString() });
+        var command = CombatResolutionDecoder.Decode(input.ToByteArray(), input.MessageId)!;
+        command.IsSimulated.Should().Be(simulated == true);
+        command.Loot.Should().HaveCount(grants);
     }
 
     [Fact]

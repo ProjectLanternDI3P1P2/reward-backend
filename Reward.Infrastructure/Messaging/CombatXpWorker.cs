@@ -97,6 +97,12 @@ public sealed class CombatXpWorker(
             return;
         }
 
+        if (command.IsSimulated)
+        {
+            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, token);
+            return;
+        }
+
         await using var scope = scopes.CreateAsyncScope();
         try
         {

@@ -1,4 +1,5 @@
 using MediatR;
+using Reward.Application.Features.InventoryUseCase.CaptureCombatInventorySnapshot;
 using Reward.Domain.Entities;
 using Reward.Domain.Exceptions;
 using Reward.Domain.Repositories;
@@ -62,10 +63,11 @@ public sealed class ConsumeCombatConsumableCommandHandler(
             ?? throw new KeyNotFoundException(
                 $"Inventory for hero '{request.HeroId}' was not found."
             );
-        BagConsumption.TakeUnit(
+        var held = BagConsumption.GetConsumable(inventory, item.ItemInstanceId);
+        int remaining = BagConsumption.TakeUnit(
             inventoryRepository,
             request.HeroId,
-            BagConsumption.GetConsumable(inventory, item.ItemInstanceId),
+            held,
             request.IdempotencyKey,
             now
         );
@@ -81,6 +83,19 @@ public sealed class ConsumeCombatConsumableCommandHandler(
                 CreatedAt = now,
             }
         );
-        return new ConsumeCombatConsumableResult(item.Id, item.Quantity, AlreadyConsumed: false);
+        return new ConsumeCombatConsumableResult(
+            item.Id,
+            item.Quantity,
+            AlreadyConsumed: false,
+            Debit: request.UseId.HasValue
+                ? new BagDebit(
+                    held.ItemId,
+                    held.Id,
+                    remaining,
+                    ConsumableEffectView.From(held.Item),
+                    now
+                )
+                : null
+        );
     }
 }

@@ -49,7 +49,8 @@ public sealed class EnemyLootGrpcService(ISender sender)
             ToEnemyType(request.EnemyKind),
             ParseGuid(request.LootTableId, "loot_table_id"),
             ToCombatOutcome(request.CombatResult),
-            participants
+            participants,
+            request.HasCombatId ? ParseGuid(request.CombatId, "combat_id") : null
         );
     }
 

@@ -49,4 +49,6 @@ message GetOwnedHeroReply {
   int32 level = 2;
   // Hero class codes, e.g. "WARRIOR"; empty when is_owner is false.
   repeated string class_tags = 3;
+  // Internal player UUID of the verified owner. Never copy the external subject here.
+  optional string player_id = 4;
 }

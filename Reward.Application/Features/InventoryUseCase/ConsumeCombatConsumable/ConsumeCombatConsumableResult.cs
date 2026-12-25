@@ -5,5 +5,6 @@ public sealed record ConsumeCombatConsumableResult(
     int RemainingQuantity,
     bool AlreadyConsumed,
     Guid? UseId = null,
-    DateTimeOffset? AppliedAt = null
+    DateTimeOffset? AppliedAt = null,
+    BagDebit? Debit = null
 );

@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Google.Protobuf;
+using Leaderboard.Contracts.Collection.V1;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,7 @@ using Reward.Contracts.Events.V1;
 using Reward.Domain.Entities;
 using Reward.Infrastructure.Messaging;
 using Reward.Infrastructure.Persistence;
+using Reward.Infrastructure.Persistence.Seeding;
 using Reward.Test.Integration.Rewards;
 using Reward.Test.TestSupport;
 
@@ -21,6 +23,117 @@ namespace Reward.Test.Integration.Messaging;
 public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
     : RewardGrantTestBase(fixture)
 {
+    [Fact]
+    public async Task Victory_draws_each_enemy_once_per_run_with_verified_beneficiaries_and_context()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        await DataSeeder.SeedCatalogueAsync(db, token);
+        var victory = CombatFixture.Victory();
+        victory.IsSimulated = false;
+        victory.Participants[1].KnockedOut = true;
+        victory.DefeatedMonsters.Add(new DefeatedMonster { ElementId = Guid.NewGuid().ToString() });
+        victory.DefeatedMonsters.Add(
+            new DefeatedMonster { ElementId = Guid.NewGuid().ToString(), IsBoss = true }
+        );
+        var simulated = victory.Clone();
+        simulated.IsSimulated = true;
+        (await RecordAsync(simulated)).Should().BeNull();
+        (await GetConfirmationsAsync()).Should().BeEmpty();
+        await Task.WhenAll(RecordAsync(victory), RecordAsync(victory));
+
+        async Task<R02Record[]> GrantsAsync()
+        {
+            var rows = await db
+                .Database.SqlQueryRaw<string>(
+                    """
+                    SELECT body::text AS "Value" FROM inventory_evidence WHERE kind='R02'
+                    """
+                )
+                .ToListAsync(token);
+            return rows.Select(row => CollectionRecords.ReadEvidence(row).R02).ToArray();
+        }
+        var first = await GrantsAsync();
+        first
+            .Should()
+            .NotBeEmpty()
+            .And.OnlyContain(g =>
+                g.CombatId == victory.CombatId
+                && g.HeroId == victory.Participants[0].HeroId
+                && g.PlayerId == victory.Participants[0].PlayerId
+                && g.Quantity > 0
+                && g.CatalogVersion >= 2
+            );
+        first
+            .Select(g => g.EnemyId)
+            .Distinct()
+            .Should()
+            .BeEquivalentTo(victory.DefeatedMonsters.Select(m => m.ElementId));
+        first.Select(g => g.SourceDetail).Distinct().Should().BeEquivalentTo(["boss", "enemy"]);
+        first.Select(g => g.RewardId).Distinct().Should().HaveCount(2);
+        var replay = victory.Clone();
+        replay.MessageId = Guid.NewGuid().ToString();
+        replay.CombatId = Guid.NewGuid().ToString();
+        await RecordAsync(replay);
+        (await GrantsAsync()).Should().HaveCount(first.Length);
+        // A repeated seed may reuse both element IDs. The new run earns its own rewards.
+        replay.RunId = Guid.NewGuid().ToString();
+        replay.MessageId = Guid.NewGuid().ToString();
+        replay.CombatId = Guid.NewGuid().ToString();
+        await RecordAsync(replay);
+        (await GrantsAsync())
+            .Where(r => r.RunId == replay.RunId)
+            .Select(g => g.RewardId)
+            .Distinct()
+            .Should()
+            .HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Failed_XP_draw_rolls_back_even_an_already_flushed_enemy_grant()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        await DataSeeder.SeedCatalogueAsync(db, token);
+        var victory = CombatFixture.Victory();
+        victory.IsSimulated = false;
+        victory.DungeonLevel = int.MaxValue;
+        victory.DefeatedMonsters.Add(new DefeatedMonster { ElementId = Guid.NewGuid().ToString() });
+        await Assert.ThrowsAsync<OverflowException>(() => RecordAsync(victory));
+        (
+            await db
+                .Database.SqlQueryRaw<int>(
+                    """SELECT count(*)::int AS "Value" FROM reward_enemy_settlement"""
+                )
+                .SingleAsync(token)
+        )
+            .Should()
+            .Be(0);
+        (
+            await db
+                .Database.SqlQueryRaw<int>(
+                    """SELECT count(*)::int AS "Value" FROM inventory_evidence"""
+                )
+                .SingleAsync(token)
+        )
+            .Should()
+            .Be(0);
+        (await GetConfirmationsAsync()).Should().BeEmpty();
+        victory.DungeonLevel = 1;
+        await RecordAsync(victory);
+        (
+            await db
+                .Database.SqlQueryRaw<int>(
+                    """SELECT count(*)::int AS "Value" FROM inventory_evidence WHERE kind='R02'"""
+                )
+                .SingleAsync(token)
+        )
+            .Should()
+            .BePositive();
+    }
+
     [Fact]
     public async Task ConcurrentRedelivery_PreservesTheFirstRollAndItsOriginalRoster()
     {
@@ -178,6 +291,25 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
     }
 
     [Fact]
+    public async Task Missing_provenance_preserves_legacy_xp_and_cannot_grant_enemy_loot()
+    {
+        var encounter = CombatFixture.Victory();
+        encounter.DefeatedMonsters.Add(
+            new DefeatedMonster { ElementId = Guid.NewGuid().ToString() }
+        );
+        (await RecordAsync(encounter)).Should().NotBeNull();
+        encounter.MessageId = Guid.NewGuid().ToString();
+        encounter.CombatId = Guid.NewGuid().ToString();
+        encounter.IsSimulated = false;
+        encounter.Won = false;
+        (await RecordAsync(encounter)).Should().BeNull();
+        (await GetConfirmationsAsync()).Should().ContainSingle();
+        await using var scope = Fixture.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
+        (await db.Rewards.AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Worker_DrainsPendingRollsAndPublishesOnlyNewWinningCombats()
     {
         string? address = Environment.GetEnvironmentVariable("REWARD_TEST_RABBITMQ_CONNECTION");
@@ -199,10 +331,16 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
             autoDelete: true,
             cancellationToken: token
         );
+        var rejected = await channel.QueueDeclareAsync(cancellationToken: token);
         var incoming = await channel.QueueDeclareAsync(
             queue: $"reward.combat-resolved.{Guid.NewGuid():N}",
             durable: true,
-            arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
+            arguments: new Dictionary<string, object?>
+            {
+                ["x-queue-type"] = "quorum",
+                ["x-dead-letter-exchange"] = "",
+                ["x-dead-letter-routing-key"] = rejected.QueueName,
+            },
             exclusive: false,
             autoDelete: false,
             cancellationToken: token
@@ -246,11 +384,30 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
             loss.Won = false;
             var malformed = CombatFixture.Victory();
             malformed.ClearWon();
+            var simulated = CombatFixture.Victory();
+            simulated.IsSimulated = true;
+            simulated.DefeatedMonsters.Add(
+                new DefeatedMonster { ElementId = Guid.NewGuid().ToString() }
+            );
+            var invalidSimulation = CombatFixture.Victory();
+            invalidSimulation.IsSimulated = true;
+            invalidSimulation.Participants[0].HeroId = "";
             var tooLarge = CombatFixture.Victory();
             tooLarge.DungeonLevel = int.MaxValue;
             var fresh = CombatFixture.Victory();
             fresh.PartySize = 2;
-            foreach (var combat in new[] { first, loss, malformed, tooLarge, fresh })
+            foreach (
+                var combat in new[]
+                {
+                    first,
+                    loss,
+                    simulated,
+                    malformed,
+                    invalidSimulation,
+                    tooLarge,
+                    fresh,
+                }
+            )
             {
                 await channel.BasicPublishAsync(
                     exchange,
@@ -272,6 +429,26 @@ public sealed class CombatXpIntegrationTests(RewardGrantFixture fixture)
                 await Task.Delay(50, token);
             }
             (await GetRollsAsync()).Should().HaveCount(2);
+            (await GetConfirmationsAsync()).Should().HaveCount(2);
+            var rejectedIds = new List<string?>();
+            while (rejectedIds.Count < 3)
+            {
+                var dead = await channel.BasicGetAsync(rejected.QueueName, autoAck: true, token);
+                if (dead == null)
+                    await Task.Delay(50, token);
+                else
+                    rejectedIds.Add(dead.BasicProperties.MessageId);
+            }
+            rejectedIds
+                .Should()
+                .BeEquivalentTo([
+                    malformed.MessageId,
+                    invalidSimulation.MessageId,
+                    tooLarge.MessageId,
+                ]);
+            (await channel.BasicGetAsync(rejected.QueueName, autoAck: true, token))
+                .Should()
+                .BeNull();
         }
         finally
         {

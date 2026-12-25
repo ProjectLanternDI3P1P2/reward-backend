@@ -9,6 +9,10 @@ import "google/protobuf/timestamp.proto";
 
 // Version 1 of the synchronous, service-to-service inventory contract.
 service RewardInventoryService {
+  // Dungeon records the authoritative run boundaries even when flask refill is unavailable.
+  // Replays use the same actor and original timestamps. Late starts cannot reopen a closed run.
+  rpc OpenRunInventory (OpenRunInventoryRequest) returns (OpenRunInventoryReply);
+  rpc CloseRunInventory (CloseRunInventoryRequest) returns (CloseRunInventoryReply);
   rpc GetHeroInventory (GetHeroInventoryRequest) returns (HeroInventoryReply);
   rpc GetActiveEquipment (GetActiveEquipmentRequest) returns (ActiveEquipmentReply);
   // Called by Dungeon when a hero drinks a potion during a run, out of a fight. In a fight,
@@ -17,6 +21,29 @@ service RewardInventoryService {
   // Called by Dungeon when a hero enters a run: its flasks come back to the charges of its
   // class, once per run. A retry or a second entry into the same run changes nothing.
   rpc RefillRunFlasks (RefillRunFlasksRequest) returns (RefillRunFlasksReply);
+}
+
+message OpenRunInventoryRequest {
+  string hero_id = 1;
+  string player_id = 2;
+  string run_id = 3;
+  google.protobuf.Timestamp started_at = 4;
+  optional string class_code = 5;
+}
+
+message OpenRunInventoryReply {
+  bool opened = 1; // False on a replay or if the run has already ended.
+}
+
+message CloseRunInventoryRequest {
+  string hero_id = 1;
+  string player_id = 2;
+  string run_id = 3;
+  google.protobuf.Timestamp ended_at = 4;
+}
+
+message CloseRunInventoryReply {
+  bool closed = 1; // False on a replay.
 }
 
 message RefillRunFlasksRequest {

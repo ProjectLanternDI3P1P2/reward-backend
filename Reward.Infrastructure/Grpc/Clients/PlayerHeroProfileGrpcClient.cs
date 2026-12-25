@@ -43,7 +43,10 @@ public sealed class PlayerHeroProfileGrpcClient(
                 ? new HeroProfile(
                     heroId,
                     reply.Level,
-                    new HashSet<string>(reply.ClassTags, StringComparer.OrdinalIgnoreCase)
+                    new HashSet<string>(reply.ClassTags, StringComparer.OrdinalIgnoreCase),
+                    Guid.TryParse(reply.PlayerId, out var owner) && owner != Guid.Empty
+                        ? owner
+                        : null
                 )
                 : null;
         }
