@@ -7,8 +7,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Migrations/Economy/*.sql" />
-    <PackageReference Include="Dungeon.Contracts" Version="[13.1.0-e.1]" />
-    <PackageReference Include="Leaderboard.Contracts" Version="[5.1.0-e.3]" />
     <PackageReference Include="Google.Protobuf" Version="3.37.0" />
     <PackageReference Include="Bogus" Version="35.6.5" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
@@ -45,5 +43,10 @@
   <ItemGroup>
     <Folder Include="Persistence\Migrations\" />
     <Folder Include="Services\" />
+  </ItemGroup>
+
+  <ItemGroup Label="LanternContracts">
+    <PackageReference Include="Dungeon.Contracts" Version="[14.0.0]" />
+    <PackageReference Include="Leaderboard.Contracts" Version="[6.0.0]" />
   </ItemGroup>
 </Project>
