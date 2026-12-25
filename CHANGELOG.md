@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.13.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.12.0...v1.13.0) (2026-12-25)
+
+
+### Added
+
+* **reward:** settle combat loot and track inventory from authoritative run boundaries ([e6055cd](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/e6055cda9044b8cfa59e50b01fee39a82ad7fb72))
+
+
+### Fixed
+
+* **ci:** allow GitHub to validate the shared contract maintenance jobs ([6067eee](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/6067eee18e5a32b29775c63627855cea0785abc3))
+* **ci:** unblock contract dependency updates on dev ([97d81b1](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/97d81b1cd92d274b53569e9cb4840b08091564b1))
+* **reward:** reconcile inventory, loot and wallet evidence ([4301f60](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/4301f60575093ffe39f2a74ad57fc08aa299acd9))
+* **reward:** require real victories for loot and share enemy receipts with RPCs ([9170e40](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/9170e40fb9e2161522871268ea264cda7664b86a))
+
 ## [1.12.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.11.0...v1.12.0) (2026-12-24)
 
 
