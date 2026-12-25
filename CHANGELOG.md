@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.14.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.13.0...v1.14.0) (2026-12-25)
+
+
+### Added
+
+* **contracts:** automate contract updates and verify releases in reward ([a9bac48](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/a9bac48785921923246ad61a87b6aeb6b26b97bf))
+* **contracts:** automatiser le cycle des contrats de reward ([bd4363f](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/bd4363f486fbc8e9b6276b66586d5bfb482a0cec))
+
 ## [1.13.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.12.0...v1.13.0) (2026-12-25)
 
 
