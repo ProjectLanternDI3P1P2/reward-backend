@@ -28,6 +28,11 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
             .ActiveWeapon.ItemInstanceId.Should()
             .Be(CombatInventorySeed.WeaponInstanceId.ToString());
         snapshot.ActiveWeapon.BaseDamage.Should().Be(20);
+        snapshot
+            .EquipmentLook.Items.Should()
+            .ContainSingle()
+            .Which.Name.Should()
+            .Be(snapshot.ActiveWeapon.Name);
         Guid.TryParse(snapshot.ActiveWeapon.RunItemId, out _).Should().BeTrue();
         snapshot
             .ActiveWeapon.Modifiers.Should()
@@ -88,6 +93,7 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
         CombatInventorySnapshot snapshot = await SnapshotAsync(client, emptyHero.HeroId);
 
         snapshot.ActiveWeapon.Should().BeNull();
+        snapshot.EquipmentLook.Items.Should().BeEmpty();
         snapshot.Consumables.Should().BeEmpty();
     }
 
@@ -304,6 +310,12 @@ public sealed class CombatInventoryGrpcIntegrationTests(InventoryGrpcFixture fix
         CombatInventorySnapshot third = await SnapshotAsync(client);
 
         second.ActiveWeapon.ItemInstanceId.Should().Be(newSwordId.ToString());
+        second
+            .EquipmentLook.Items.Should()
+            .ContainSingle()
+            .Which.Name.Should()
+            .Be(second.ActiveWeapon.Name);
+        third.EquipmentLook.Should().Be(second.EquipmentLook);
         second
             .Consumables.Single(item =>
                 item.ItemId == ConsumableCatalogueSeed.ManaPotionId.ToString()

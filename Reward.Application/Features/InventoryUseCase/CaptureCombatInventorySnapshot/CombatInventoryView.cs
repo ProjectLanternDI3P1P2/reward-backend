@@ -12,6 +12,8 @@ public sealed record CombatInventoryView(
     DateTimeOffset CapturedAt
 )
 {
+    public IReadOnlyList<CombatEquippedItemView> EquipmentLook { get; init; } = [];
+
     public static CombatInventoryView From(
         Guid heroId,
         Guid runId,
@@ -47,9 +49,21 @@ public sealed record CombatInventoryView(
                 )
                 .ToList(),
             capturedAt
-        );
+        )
+        {
+            EquipmentLook = session
+                .GetEquipmentItemsExcept(null)
+                .Select(item => new CombatEquippedItemView(
+                    item.Item.Category.Label,
+                    item.Item.Name,
+                    item.Item.Rarity.Label
+                ))
+                .ToList(),
+        };
     }
 }
+
+public sealed record CombatEquippedItemView(string Type, string Name, string Rarity);
 
 public sealed record CombatWeaponView(
     Guid RunItemId,
