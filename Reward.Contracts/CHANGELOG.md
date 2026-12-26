@@ -1,5 +1,13 @@
 # Changelog
 
+## [14.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v13.0.0...contracts-v14.0.0) (2026-12-26)
+
+
+### Added
+
+* **contracts:** promote Reward.Contracts to main (eb566f1dcb) ([0e077fe](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/0e077feea7f48398a26834bbfe153011d2fa771f))
+* **contracts:** promote Reward.Contracts to main (eb566f1dcb) ([a6a4043](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/a6a404360e4c9e171e511899c3a9c4e855792546))
+
 ## [13.0.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/contracts-v12.0.0...contracts-v13.0.0) (2026-12-25)
 
 
