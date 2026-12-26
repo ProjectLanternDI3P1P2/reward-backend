@@ -63,6 +63,7 @@ public sealed class CombatInventoryGrpcService(ISender sender)
             HeroId = inventory.HeroId.ToString(),
             RunId = inventory.RunId.ToString(),
             CapturedAt = Timestamp.FromDateTimeOffset(inventory.CapturedAt),
+            EquipmentLook = new CombatEquipmentLook(),
         };
         if (inventory.ActiveWeapon is { } weapon)
         {
@@ -71,6 +72,14 @@ public sealed class CombatInventoryGrpcService(ISender sender)
 
         reply.Consumables.AddRange(inventory.Consumables.Select(ToConsumable));
         reply.EquipmentModifiers.AddRange(inventory.EquipmentModifiers.Select(ToEquipmentModifier));
+        reply.EquipmentLook.Items.AddRange(
+            inventory.EquipmentLook.Select(item => new CombatEquippedItem
+            {
+                Type = item.Type,
+                Name = item.Name,
+                Rarity = item.Rarity,
+            })
+        );
         return reply;
     }
 
