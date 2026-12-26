@@ -82,6 +82,16 @@ public sealed class CaptureCombatInventorySnapshotCommandHandlerTests
         snapshot.ActiveWeapon.RunItemId.Should().Be(weapon.Id);
         snapshot.ActiveWeapon.Modifiers.Should().ContainSingle();
         snapshot.EquipmentModifiers.Should().ContainSingle().Which.RunItemId.Should().Be(armor.Id);
+        snapshot
+            .EquipmentLook.Should()
+            .BeEquivalentTo(
+                new[]
+                {
+                    new CombatEquippedItemView("TWO_HANDED_SWORD", "Sword", "RARE"),
+                    new CombatEquippedItemView("ARMOR", "Armor", "RARE"),
+                    new CombatEquippedItemView("RING", "Ring", "RARE"),
+                }
+            );
         snapshot.Consumables.Select(item => item.RunItemId).Should().Equal(vial.Id, potion.Id);
         clock.VerifyGet(candidate => candidate.UtcNow, Times.Once);
         repository.Verify(repo => repo.AddSession(It.IsAny<RunInventorySession>()), Times.Never);
@@ -174,6 +184,7 @@ public sealed class CaptureCombatInventorySnapshotCommandHandlerTests
             Name = name,
             BaseDamage = baseDamage,
             Category = new Category { Label = category.ToCode() },
+            Rarity = new Rarity { Label = "RARE" },
         };
         if (modifierStat is not null)
         {
