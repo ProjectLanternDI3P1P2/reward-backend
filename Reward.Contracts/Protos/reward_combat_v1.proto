@@ -28,6 +28,18 @@ message CombatInventorySnapshot {
   // Modifiers from equipped items other than the active weapon, once per run item.
   repeated CombatEquipmentModifier equipment_modifiers = 5;
   google.protobuf.Timestamp captured_at = 6;
+  // Captured with the stats. Present even when the hero has no equipped items.
+  CombatEquipmentLook equipment_look = 7;
+}
+
+message CombatEquipmentLook {
+  repeated CombatEquippedItem items = 1;
+}
+
+message CombatEquippedItem {
+  string type = 1;
+  string name = 2;
+  string rarity = 3;
 }
 
 message CombatWeapon {
