@@ -1,5 +1,6 @@
 using MediatR;
 using Reward.Domain.Entities;
+using Reward.Domain.Enums;
 using Reward.Domain.Repositories;
 
 namespace Reward.Application.Features.InventoryUseCase.GetActiveEquipment;
@@ -22,6 +23,16 @@ public sealed class GetActiveEquipmentQueryHandler(IInventoryRepository reposito
             return null;
         }
 
+        string rightHand = EquipmentSlotName.RightHand.ToCode();
+        var rightHandItem = snapshot
+            .Slots.SingleOrDefault(slot => slot.Slot.Name == rightHand)
+            ?.Equipment?.ItemInstance.Item;
+        int weaponBaseDamage =
+            rightHandItem is not null
+            && rightHandItem.Category.Label.TryToItemCategory()?.IsWeapon() == true
+                ? Math.Max(0, rightHandItem.BaseDamage)
+                : 0;
+
         return new ActiveEquipment(
             snapshot.HeroId,
             snapshot
@@ -32,7 +43,8 @@ public sealed class GetActiveEquipmentQueryHandler(IInventoryRepository reposito
                     slot.Slot.Name,
                     slot.Equipment is null ? null : MapEquippedItem(slot.Equipment)
                 ))
-                .ToList()
+                .ToList(),
+            weaponBaseDamage
         );
     }
 

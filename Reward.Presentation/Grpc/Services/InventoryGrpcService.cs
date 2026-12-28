@@ -99,7 +99,11 @@ public sealed class InventoryGrpcService(ISender sender, InventoryBoundary bound
             context.CancellationToken
         ) ?? throw new RpcException(new Status(StatusCode.NotFound, "Hero inventory not found."));
 
-        var reply = new ActiveEquipmentReply { HeroId = equipment.HeroId.ToString() };
+        var reply = new ActiveEquipmentReply
+        {
+            HeroId = equipment.HeroId.ToString(),
+            ActiveWeaponBaseDamage = equipment.ActiveWeaponBaseDamage,
+        };
         reply.Slots.AddRange(
             equipment.Slots.Select(slot =>
             {
