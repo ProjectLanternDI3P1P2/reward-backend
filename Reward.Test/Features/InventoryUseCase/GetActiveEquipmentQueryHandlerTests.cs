@@ -8,8 +8,17 @@ namespace Reward.Test.Features.InventoryUseCase;
 
 public sealed class GetActiveEquipmentQueryHandlerTests
 {
-    [Fact]
-    public async Task Handle_HeroExists_ReturnsEquippedItemsModifiersAndEmptySlots()
+    [Theory]
+    [InlineData("RIGHT_HAND", "WEAPON", 24, 24)]
+    [InlineData("LEFT_HAND", "WEAPON", 24, 0)]
+    [InlineData("RIGHT_HAND", "SHIELD", 24, 0)]
+    [InlineData("RIGHT_HAND", "TWO_HANDED_SWORD", -1, 0)]
+    public async Task Handle_ReturnsEquipmentAndOnlyTheActiveWeaponDamage(
+        string equippedSlot,
+        string category,
+        int baseDamage,
+        int activeWeaponBaseDamage
+    )
     {
         // Arrange
         Guid heroId = Guid.NewGuid();
@@ -24,8 +33,8 @@ public sealed class GetActiveEquipmentQueryHandlerTests
                     null
                 ),
                 new ActiveEquipmentSlotSnapshot(
-                    new EquipmentSlot { Id = weaponSlotId, Name = "MAIN_HAND" },
-                    CreateEquipment(heroId, weaponSlotId, equippedInstanceId)
+                    new EquipmentSlot { Id = weaponSlotId, Name = equippedSlot },
+                    CreateEquipment(heroId, weaponSlotId, equippedInstanceId, category, baseDamage)
                 ),
             ]
         );
@@ -53,17 +62,18 @@ public sealed class GetActiveEquipmentQueryHandlerTests
                         new ActiveEquipmentSlot(helmetSlotId, "HEAD", null),
                         new ActiveEquipmentSlot(
                             weaponSlotId,
-                            "MAIN_HAND",
+                            equippedSlot,
                             new EquippedItem(
                                 equippedInstanceId,
                                 Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                                "WEAPON",
+                                category,
                                 "Obsidian Blade",
                                 "Epic",
                                 [new CombatModifier("Brutality", "ATTACK", 12.5m, "FLAT")]
                             )
                         ),
-                    ]
+                    ],
+                    activeWeaponBaseDamage
                 )
             );
     }
@@ -93,7 +103,13 @@ public sealed class GetActiveEquipmentQueryHandlerTests
         result.Should().BeNull();
     }
 
-    private static Equipment CreateEquipment(Guid heroId, Guid slotId, Guid instanceId) =>
+    private static Equipment CreateEquipment(
+        Guid heroId,
+        Guid slotId,
+        Guid instanceId,
+        string category,
+        int baseDamage
+    ) =>
         new()
         {
             HeroId = heroId,
@@ -105,7 +121,8 @@ public sealed class GetActiveEquipmentQueryHandlerTests
                 {
                     Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
                     Name = "Obsidian Blade",
-                    Category = new Category { Label = "WEAPON" },
+                    Category = new Category { Label = category },
+                    BaseDamage = baseDamage,
                     Rarity = new Rarity { Label = "Epic" },
                     Modifiers =
                     [

@@ -115,6 +115,8 @@ message GetActiveEquipmentRequest {
 message ActiveEquipmentReply {
   string hero_id = 1;
   repeated ActiveEquipmentSlot slots = 2;
+  // Catalogue damage of the weapon in the right hand, or zero without one.
+  optional int32 active_weapon_base_damage = 3;
 }
 
 message ActiveEquipmentSlot {

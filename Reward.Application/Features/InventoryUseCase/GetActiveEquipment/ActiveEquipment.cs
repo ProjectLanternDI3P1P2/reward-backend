@@ -1,6 +1,10 @@
 namespace Reward.Application.Features.InventoryUseCase.GetActiveEquipment;
 
-public sealed record ActiveEquipment(Guid HeroId, IReadOnlyList<ActiveEquipmentSlot> Slots);
+public sealed record ActiveEquipment(
+    Guid HeroId,
+    IReadOnlyList<ActiveEquipmentSlot> Slots,
+    int ActiveWeaponBaseDamage
+);
 
 public sealed record ActiveEquipmentSlot(Guid SlotId, string SlotName, EquippedItem? EquippedItem);
 
