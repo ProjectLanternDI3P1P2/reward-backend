@@ -12,8 +12,10 @@ namespace Reward.Test.Integration.Inventory.Controllers;
 public sealed class GetHeroInventoryIntegrationTests(InventoryControllerFixture fixture)
     : InventoryControllerTestBase(fixture)
 {
+    private const int SwordBaseDamage = 24;
+
     [Fact]
-    public async Task GetByHeroId_WhenInventoryExists_ReturnsItemsAndConsumables()
+    public async Task GetByHeroId_WhenInventoryExists_ReturnsItemsConsumablesAndActiveWeaponDamage()
     {
         Guid heroId = Guid.NewGuid();
         Guid swordId = Guid.NewGuid();
@@ -57,7 +59,8 @@ public sealed class GetHeroInventoryIntegrationTests(InventoryControllerFixture 
                             false,
                             true
                         ),
-                    ]
+                    ],
+                    SwordBaseDamage
                 )
             );
     }
@@ -279,6 +282,7 @@ public sealed class GetHeroInventoryIntegrationTests(InventoryControllerFixture 
             Name = "Obsidian Blade",
             Description = "A blade.",
             LevelRequired = 1,
+            BaseDamage = SwordBaseDamage,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -317,7 +321,7 @@ public sealed class GetHeroInventoryIntegrationTests(InventoryControllerFixture 
         var slot = new EquipmentSlot
         {
             Id = Guid.NewGuid(),
-            Name = "MAIN_HAND",
+            Name = EquipmentSlotName.RightHand.ToCode(),
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -353,7 +357,8 @@ public sealed class GetHeroInventoryIntegrationTests(InventoryControllerFixture 
     private sealed record HeroInventoryResponse(
         Guid HeroId,
         IReadOnlyList<InventoryItemResponse> Items,
-        IReadOnlyList<InventoryItemResponse> Consumables
+        IReadOnlyList<InventoryItemResponse> Consumables,
+        int ActiveWeaponBaseDamage
     );
 
     private sealed record InventoryItemResponse(

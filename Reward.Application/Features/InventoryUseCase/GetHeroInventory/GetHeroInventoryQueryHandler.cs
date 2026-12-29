@@ -40,6 +40,7 @@ public sealed class GetHeroInventoryQueryHandler(
 
         List<InventoryItem> items = [];
         List<InventoryItem> consumables = [];
+        int activeWeaponBaseDamage = 0;
 
         foreach (
             ItemInstance itemInstance in inventory
@@ -115,6 +116,11 @@ public sealed class GetHeroInventoryQueryHandler(
             else
             {
                 items.Add(item);
+                activeWeaponBaseDamage = GetRightHandWeaponDamage(
+                    item,
+                    category,
+                    itemInstance.Item.BaseDamage
+                ) ?? activeWeaponBaseDamage;
             }
         }
 
@@ -129,7 +135,23 @@ public sealed class GetHeroInventoryQueryHandler(
             )
         );
 
-        return new HeroInventory(inventory.HeroId, items, consumables, capacity);
+        return new HeroInventory(inventory.HeroId, items, consumables, capacity)
+        {
+            ActiveWeaponBaseDamage = activeWeaponBaseDamage,
+        };
+    }
+
+    private static int? GetRightHandWeaponDamage(
+        InventoryItem item,
+        ItemCategory? category,
+        int baseDamage
+    )
+    {
+        string rightHand = EquipmentSlotName.RightHand.ToCode();
+        return
+            category?.IsWeapon() == true && item.EquippedSlots.Any(slot => slot.Name == rightHand)
+            ? Math.Max(0, baseDamage)
+            : null;
     }
 
     private static InventorySlot ToSlot(EquipmentSlot slot) => new(slot.Id, slot.Name);

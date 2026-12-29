@@ -58,6 +58,7 @@ public sealed class GetHeroInventoryQueryHandlerTests
         // Assert
         result.Should().NotBeNull();
         result!.HeroId.Should().Be(heroId);
+        result.ActiveWeaponBaseDamage.Should().Be(0);
         result
             .Items.Should()
             .ContainSingle()
@@ -93,7 +94,7 @@ public sealed class GetHeroInventoryQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_InventoryExists_ExposesCapacityAndEquipmentSlots()
+    public async Task Handle_InventoryExists_ExposesCapacityEquipmentSlotsAndActiveWeaponDamage()
     {
         // Arrange
         Guid heroId = Guid.NewGuid();
@@ -109,6 +110,7 @@ public sealed class GetHeroInventoryQueryHandlerTests
             ItemInstanceStatus.Equipped,
             1
         );
+        greatsword.Item.BaseDamage = 24;
         greatsword.Equipment =
         [
             new Equipment { HeroId = heroId, SlotId = rightHand.Id },
@@ -170,6 +172,7 @@ public sealed class GetHeroInventoryQueryHandlerTests
             );
 
         InventoryItem sword = result.Items.Single(item => item.Name == "Greatsword");
+        result.ActiveWeaponBaseDamage.Should().Be(24);
         sword.IsEquipped.Should().BeTrue();
         sword
             .EquippedSlots.Select(slot => slot.Name)
