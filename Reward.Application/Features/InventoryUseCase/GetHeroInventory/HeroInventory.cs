@@ -5,7 +5,11 @@ public sealed record HeroInventory(
     IReadOnlyList<InventoryItem> Items,
     IReadOnlyList<InventoryItem> Consumables,
     InventoryCapacity? Capacity = null
-);
+)
+{
+    /// <summary>Base damage of the weapon in the right hand, or zero when unarmed.</summary>
+    public int ActiveWeaponBaseDamage { get; init; }
+}
 
 public sealed record InventoryItem(
     Guid Id,
