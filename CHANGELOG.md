@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.15.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.14.0...v1.15.0) (2026-12-31)
+
+
+### Added
+
+* **contracts:** promote Reward.Contracts to main (4e707413e9) ([792e81b](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/792e81bea0d8d9c033a9adef703f97b4bcb18c3a))
+
+
+### Fixed
+
+* **deps:** align protobuf versions for contract promotion ([5844e78](https://github.com/ProjectLanternDI3P1P2/reward-backend/commit/5844e78acef9600d21e1f6715f3fa7e7b3eb9cea))
+
 ## [1.14.0](https://github.com/ProjectLanternDI3P1P2/reward-backend/compare/v1.13.0...v1.14.0) (2026-12-25)
 
 
