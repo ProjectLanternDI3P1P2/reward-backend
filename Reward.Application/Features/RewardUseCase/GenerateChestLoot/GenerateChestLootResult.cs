@@ -15,4 +15,8 @@ public sealed record GenerateChestLootResult(
 );
 
 /// <summary>Describes one aggregated catalogue item in a chest reward.</summary>
-public sealed record GeneratedChestLootItem(Guid ItemId, string Name, string Rarity, int Quantity);
+public sealed record GeneratedChestLootItem(Guid ItemId, string Name, string Rarity, int Quantity)
+{
+    public string Type { get; init; } = string.Empty;
+    public string VisualKey { get; init; } = string.Empty;
+}

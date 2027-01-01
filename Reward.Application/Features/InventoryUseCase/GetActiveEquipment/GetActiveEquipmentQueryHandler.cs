@@ -68,6 +68,9 @@ public sealed class GetActiveEquipmentQueryHandler(IInventoryRepository reposito
                     modifier.Type
                 ))
                 .ToList()
-        );
+        )
+        {
+            VisualKey = item.VisualKey,
+        };
     }
 }

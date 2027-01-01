@@ -78,6 +78,7 @@ public sealed class CombatInventoryGrpcService(ISender sender)
                 Type = item.Type,
                 Name = item.Name,
                 Rarity = item.Rarity,
+                VisualKey = item.VisualKey,
             })
         );
         return reply;

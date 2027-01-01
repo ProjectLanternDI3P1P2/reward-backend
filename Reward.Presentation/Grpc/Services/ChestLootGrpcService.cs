@@ -123,6 +123,8 @@ public sealed class ChestLootGrpcService(ISender sender, IChestLootLogWriter log
                 Name = item.Name,
                 Rarity = item.Rarity,
                 Quantity = item.Quantity,
+                Type = item.Type,
+                VisualKey = item.VisualKey,
             })
         );
         return reply;

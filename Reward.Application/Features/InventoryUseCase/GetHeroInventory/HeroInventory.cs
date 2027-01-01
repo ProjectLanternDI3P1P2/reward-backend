@@ -37,6 +37,8 @@ public sealed record InventoryItem(
     /// </summary>
     public IReadOnlyList<InventoryItemStat> Stats { get; init; } = [];
 
+    public string VisualKey { get; init; } = string.Empty;
+
     public string Description { get; init; } = string.Empty;
 
     public int LevelRequired { get; init; }

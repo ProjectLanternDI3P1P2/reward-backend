@@ -454,6 +454,11 @@ namespace Reward.Infrastructure.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("base_damage");
 
+                    b.Property<string>("CatalogueCode")
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("catalogue_code");
+
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
@@ -488,7 +493,17 @@ namespace Reward.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<string>("VisualKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasDefaultValue("")
+                        .HasColumnName("visual_key");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CatalogueCode");
 
                     b.HasIndex("CategoryId");
 
@@ -1240,6 +1255,20 @@ namespace Reward.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("item_rarity_snapshot");
+
+                    b.Property<string>("ItemTypeSnapshot")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("item_type_snapshot");
+
+                    b.Property<string>("ItemVisualKeySnapshot")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("item_visual_key_snapshot");
 
                     b.Property<int>("Quantity")
                         .HasColumnType("integer")

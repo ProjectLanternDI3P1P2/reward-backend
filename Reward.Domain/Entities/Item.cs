@@ -7,6 +7,12 @@ public sealed class Item
     public Guid RarityId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
+
+    /// <summary>Stable authored definition; legacy rows keep their original UUID.</summary>
+    public string? CatalogueCode { get; set; }
+
+    /// <summary>Presentation key independent of the display name and sprite filenames.</summary>
+    public string VisualKey { get; set; } = string.Empty;
     public int LevelRequired { get; set; }
     public int BaseDamage { get; set; }
     public bool Stackable { get; set; }

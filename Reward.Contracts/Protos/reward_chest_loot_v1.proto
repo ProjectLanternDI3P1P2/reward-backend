@@ -38,4 +38,6 @@ message ChestLootItem {
   string name = 2;
   string rarity = 3;
   int32 quantity = 4;
+  string type = 5;
+  string visual_key = 6;
 }

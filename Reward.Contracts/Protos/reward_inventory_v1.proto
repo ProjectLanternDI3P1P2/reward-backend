@@ -104,6 +104,7 @@ message InventoryItem {
   int32 quantity = 6;
   bool is_equipped = 7;
   bool is_reserved = 8;
+  string visual_key = 9;
 }
 
 message GetActiveEquipmentRequest {
@@ -132,6 +133,7 @@ message EquippedItem {
   string name = 4;
   string rarity = 5;
   repeated CombatModifier modifiers = 6;
+  string visual_key = 7;
 }
 
 message CombatModifier {

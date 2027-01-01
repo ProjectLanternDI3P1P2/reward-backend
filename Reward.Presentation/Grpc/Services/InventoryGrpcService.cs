@@ -189,6 +189,7 @@ public sealed class InventoryGrpcService(ISender sender, InventoryBoundary bound
             Type = item.Type,
             Name = item.Name,
             Rarity = item.Rarity,
+            VisualKey = item.VisualKey,
             State = item.State,
             Quantity = item.Quantity,
             IsEquipped = item.IsEquipped,
@@ -206,6 +207,7 @@ public sealed class InventoryGrpcService(ISender sender, InventoryBoundary bound
             Type = item.Type,
             Name = item.Name,
             Rarity = item.Rarity,
+            VisualKey = item.VisualKey,
         };
         result.Modifiers.AddRange(
             item.Modifiers.Select(modifier => new Reward.Contracts.V1.CombatModifier

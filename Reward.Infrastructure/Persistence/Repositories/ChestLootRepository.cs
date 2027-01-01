@@ -49,6 +49,9 @@ public sealed class ChestLootRepository(RewardDbContext dbContext) : IChestLootR
             .Include(table => table.RarityRules)
                 .ThenInclude(rule => rule.Entries)
                     .ThenInclude(entry => entry.Item.Rarity)
+            .Include(table => table.RarityRules)
+                .ThenInclude(rule => rule.Entries)
+                    .ThenInclude(entry => entry.Item.Category)
             .SingleOrDefaultAsync(
                 table =>
                     table.SourceType == "CHEST"

@@ -15,6 +15,9 @@ public sealed record EquippedItem(
     string Name,
     string Rarity,
     IReadOnlyList<CombatModifier> Modifiers
-);
+)
+{
+    public string VisualKey { get; init; } = string.Empty;
+}
 
 public sealed record CombatModifier(string Name, string Stat, decimal Value, string Type);

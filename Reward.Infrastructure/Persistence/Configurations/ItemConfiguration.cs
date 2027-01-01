@@ -17,6 +17,13 @@ public sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
         builder.Property(x => x.RarityId).HasColumnName("rarity_id");
         builder.Property(x => x.Name).HasColumnName("name");
         builder.Property(x => x.Description).HasColumnName("description");
+        builder.Property(x => x.CatalogueCode).HasColumnName("catalogue_code").HasMaxLength(96);
+        builder
+            .Property(x => x.VisualKey)
+            .HasColumnName("visual_key")
+            .HasMaxLength(48)
+            .HasDefaultValue("");
+        builder.HasIndex(x => x.CatalogueCode);
         builder.Property(x => x.LevelRequired).HasColumnName("level_required");
         builder.Property(x => x.Stackable).HasColumnName("stackable");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");

@@ -9,7 +9,7 @@ Configure the organisation's GitHub Packages NuGet source, then pin a released
 version of the package:
 
 ```xml
-<PackageReference Include="Reward.Contracts" Version="[12.1.0-e.1]" />
+<PackageReference Include="Reward.Contracts" Version="[15.1.0]" />
 ```
 
 For a C# gRPC consumer, also reference `Grpc.Net.Client`, create a channel for the
@@ -17,6 +17,14 @@ Reward service's internal endpoint, then construct
 `Reward.Contracts.V1.RewardInventoryService.RewardInventoryServiceClient`.
 
 The original `.proto` source is included in this package under `proto/`.
+
+## Item appearance (15.1)
+
+Inventory items, equipped items and combat equipment looks now carry `visual_key`.
+It identifies a catalogue appearance independently of the item's display name;
+consumers should retain it when forwarding cosmetic equipment data. Chest items
+also carry `type` and `visual_key`, captured with the reward. Older payloads leave
+these strings empty; clients can retain their legacy appearance fallback.
 
 ## Run inventory and combat loot
 

@@ -57,13 +57,19 @@ public sealed record CombatInventoryView(
                     item.Item.Category.Label,
                     item.Item.Name,
                     item.Item.Rarity.Label
-                ))
+                )
+                {
+                    VisualKey = item.Item.VisualKey,
+                })
                 .ToList(),
         };
     }
 }
 
-public sealed record CombatEquippedItemView(string Type, string Name, string Rarity);
+public sealed record CombatEquippedItemView(string Type, string Name, string Rarity)
+{
+    public string VisualKey { get; init; } = string.Empty;
+}
 
 public sealed record CombatWeaponView(
     Guid RunItemId,

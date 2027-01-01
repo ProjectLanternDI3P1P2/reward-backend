@@ -9,6 +9,8 @@ public sealed class RewardItem
     public Guid? ItemInstanceId { get; set; }
     public string ItemNameSnapshot { get; set; } = string.Empty;
     public string ItemRaritySnapshot { get; set; } = string.Empty;
+    public string ItemTypeSnapshot { get; set; } = string.Empty;
+    public string ItemVisualKeySnapshot { get; set; } = string.Empty;
     public int Quantity { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Reward Reward { get; set; } = null!;

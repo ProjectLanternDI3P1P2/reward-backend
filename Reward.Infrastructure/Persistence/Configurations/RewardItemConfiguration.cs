@@ -20,6 +20,14 @@ public sealed class RewardItemConfiguration : IEntityTypeConfiguration<RewardIte
         builder.Property(x => x.ItemInstanceId).HasColumnName("item_instance_id");
         builder.Property(x => x.ItemNameSnapshot).HasColumnName("item_name_snapshot");
         builder.Property(x => x.ItemRaritySnapshot).HasColumnName("item_rarity_snapshot");
+        builder
+            .Property(x => x.ItemTypeSnapshot)
+            .HasColumnName("item_type_snapshot")
+            .HasDefaultValue("");
+        builder
+            .Property(x => x.ItemVisualKeySnapshot)
+            .HasColumnName("item_visual_key_snapshot")
+            .HasDefaultValue("");
         builder.Property(x => x.Quantity).HasColumnName("quantity");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         // Keep reward items owned by rewards while protecting catalogue and instance references.

@@ -75,6 +75,8 @@ public sealed class Reward
                 ItemId = item.Id,
                 ItemInstanceId = stacks[0].Id,
                 ItemNameSnapshot = item.Name,
+                ItemTypeSnapshot = item.Category?.Label ?? string.Empty,
+                ItemVisualKeySnapshot = item.VisualKey,
                 ItemRaritySnapshot = item.Rarity?.Label ?? string.Empty,
                 Quantity = quantity,
                 CreatedAt = now,

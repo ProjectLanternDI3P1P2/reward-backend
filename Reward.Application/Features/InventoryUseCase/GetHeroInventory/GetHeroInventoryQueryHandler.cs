@@ -91,6 +91,7 @@ public sealed class GetHeroInventoryQueryHandler(
                     ))
                     .OrderBy(stat => stat.Stat, StringComparer.Ordinal)
                     .ToList(),
+                VisualKey = itemInstance.Item.VisualKey,
                 Description = itemInstance.Item.Description,
                 LevelRequired = itemInstance.Item.LevelRequired,
                 Effects = itemInstance

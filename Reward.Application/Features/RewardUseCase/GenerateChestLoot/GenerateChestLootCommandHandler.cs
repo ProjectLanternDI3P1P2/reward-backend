@@ -98,6 +98,8 @@ public sealed class GenerateChestLootCommandHandler(
                     Item = selectedItem.Item,
                     ItemNameSnapshot = selectedItem.Item.Name,
                     ItemRaritySnapshot = selectedItem.Item.Rarity.Label,
+                    ItemTypeSnapshot = selectedItem.Item.Category?.Label ?? string.Empty,
+                    ItemVisualKeySnapshot = selectedItem.Item.VisualKey,
                     Quantity = selectedItem.Quantity,
                     CreatedAt = now,
                 }
@@ -162,7 +164,11 @@ public sealed class GenerateChestLootCommandHandler(
                     item.ItemNameSnapshot,
                     item.ItemRaritySnapshot,
                     item.Quantity
-                ))
+                )
+                {
+                    Type = item.ItemTypeSnapshot,
+                    VisualKey = item.ItemVisualKeySnapshot,
+                })
                 .ToList(),
             generation.OpenerHeroId
         );
