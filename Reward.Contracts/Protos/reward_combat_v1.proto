@@ -53,6 +53,15 @@ message CombatWeapon {
   repeated WeaponModifier modifiers = 5;
   // Identifier of the equipped item in this run.
   string run_item_id = 6;
+  // Hundredths of an attribute. Absent for pre-scaling snapshots.
+  WeaponScaling scaling = 7;
+}
+
+message WeaponScaling {
+  int32 strength = 1;
+  int32 agility = 2;
+  int32 intelligence = 3;
+  bool magical = 4;
 }
 
 enum ModifierStat {
@@ -60,6 +69,32 @@ enum ModifierStat {
   MODIFIER_STAT_ATTACK = 1;
   MODIFIER_STAT_DEFENSE = 2;
   MODIFIER_STAT_SPEED = 3;
+  MODIFIER_STAT_MAX_HP = 4;
+  MODIFIER_STAT_MAX_MANA = 5;
+  MODIFIER_STAT_STRENGTH = 6;
+  MODIFIER_STAT_ENDURANCE = 7;
+  MODIFIER_STAT_AGILITY = 8;
+  MODIFIER_STAT_INTELLIGENCE = 9;
+  MODIFIER_STAT_MAGIC_POWER = 10;
+  MODIFIER_STAT_CRIT_CHANCE = 11;
+  MODIFIER_STAT_CRIT_DAMAGE = 12;
+  MODIFIER_STAT_PENETRATION = 13;
+  MODIFIER_STAT_LIFE_STEAL = 14;
+  MODIFIER_STAT_ACCURACY = 15;
+  MODIFIER_STAT_EXECUTION = 16;
+  MODIFIER_STAT_MAGIC_RESISTANCE = 17;
+  MODIFIER_STAT_BLOCK_CHANCE = 18;
+  MODIFIER_STAT_BLOCK_POWER = 19;
+  MODIFIER_STAT_DODGE = 20;
+  MODIFIER_STAT_HP_REGEN = 21;
+  MODIFIER_STAT_THORNS = 22;
+  MODIFIER_STAT_MANA_REGEN = 23;
+  MODIFIER_STAT_MANA_COST_REDUCTION = 24;
+  MODIFIER_STAT_HEALING_POWER = 25;
+  MODIFIER_STAT_HEALING_RECEIVED = 26;
+  MODIFIER_STAT_INITIATIVE = 27;
+  MODIFIER_STAT_STATUS_RESISTANCE = 28;
+  MODIFIER_STAT_EFFECT_DURATION = 29;
 }
 
 enum ModifierType {

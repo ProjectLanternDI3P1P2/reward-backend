@@ -134,6 +134,7 @@ message EquippedItem {
   string rarity = 5;
   repeated CombatModifier modifiers = 6;
   string visual_key = 7;
+  WeaponScaling scaling = 8;
 }
 
 message CombatModifier {
