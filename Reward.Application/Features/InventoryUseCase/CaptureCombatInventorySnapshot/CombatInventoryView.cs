@@ -1,5 +1,6 @@
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
+using Reward.Domain.Services;
 
 namespace Reward.Application.Features.InventoryUseCase.CaptureCombatInventorySnapshot;
 
@@ -80,6 +81,8 @@ public sealed record CombatWeaponView(
     IReadOnlyList<CombatModifierView> Modifiers
 )
 {
+    public WeaponScaling? Scaling { get; init; }
+
     public static CombatWeaponView From(RunItemState item, Action<Modifier> onUnknownModifier) =>
         new(
             item.Id,
@@ -88,7 +91,10 @@ public sealed record CombatWeaponView(
             item.Item.Name,
             item.Item.BaseDamage,
             CombatModifierView.From(item.Item, onUnknownModifier).ToList()
-        );
+        )
+        {
+            Scaling = WeaponScaling.For(item.Item.CatalogueCode),
+        };
 }
 
 public sealed record CombatConsumableView(

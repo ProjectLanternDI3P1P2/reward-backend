@@ -208,6 +208,15 @@ public sealed class InventoryGrpcService(ISender sender, InventoryBoundary bound
             Name = item.Name,
             Rarity = item.Rarity,
             VisualKey = item.VisualKey,
+            Scaling = item.Scaling is { } scale
+                ? new WeaponScaling
+                {
+                    Strength = scale.Strength,
+                    Agility = scale.Agility,
+                    Intelligence = scale.Intelligence,
+                    Magical = scale.Magical,
+                }
+                : null,
         };
         result.Modifiers.AddRange(
             item.Modifiers.Select(modifier => new Reward.Contracts.V1.CombatModifier

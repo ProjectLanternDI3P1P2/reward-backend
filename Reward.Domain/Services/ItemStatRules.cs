@@ -18,6 +18,30 @@ public static class ItemStatRules
     public const string Attack = "ATTACK";
     public const string Defense = "DEFENSE";
     public const string Speed = "SPEED";
+    public const string Strength = "STRENGTH";
+    public const string Endurance = "ENDURANCE";
+    public const string Agility = "AGILITY";
+    public const string Intelligence = "INTELLIGENCE";
+    public const string MagicPower = "MAGIC_POWER";
+    public const string CritChance = "CRIT_CHANCE";
+    public const string CritDamage = "CRIT_DAMAGE";
+    public const string Penetration = "PENETRATION";
+    public const string LifeSteal = "LIFE_STEAL";
+    public const string Accuracy = "ACCURACY";
+    public const string Execution = "EXECUTION";
+    public const string MagicResistance = "MAGIC_RESISTANCE";
+    public const string BlockChance = "BLOCK_CHANCE";
+    public const string BlockPower = "BLOCK_POWER";
+    public const string Dodge = "DODGE";
+    public const string HpRegen = "HP_REGEN";
+    public const string Thorns = "THORNS";
+    public const string ManaRegen = "MANA_REGEN";
+    public const string ManaCostReduction = "MANA_COST_REDUCTION";
+    public const string HealingPower = "HEALING_POWER";
+    public const string HealingReceived = "HEALING_RECEIVED";
+    public const string Initiative = "INITIATIVE";
+    public const string StatusResistance = "STATUS_RESISTANCE";
+    public const string EffectDuration = "EFFECT_DURATION";
 
     /// <summary>Modifier type of every stat here: added as is to the hero's value.</summary>
     public const string FlatType = "FLAT";

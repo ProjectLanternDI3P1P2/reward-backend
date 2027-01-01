@@ -101,6 +101,15 @@ public sealed class CombatInventoryGrpcService(ISender sender)
             ItemId = view.ItemId.ToString(),
             Name = view.Name,
             BaseDamage = view.BaseDamage,
+            Scaling = view.Scaling is { } scale
+                ? new WeaponScaling
+                {
+                    Strength = scale.Strength,
+                    Agility = scale.Agility,
+                    Intelligence = scale.Intelligence,
+                    Magical = scale.Magical,
+                }
+                : null,
         };
         if (view.ItemInstanceId is Guid instanceId)
         {
@@ -149,6 +158,32 @@ public sealed class CombatInventoryGrpcService(ISender sender)
                 CombatModifierStat.Attack => ModifierStat.Attack,
                 CombatModifierStat.Defense => ModifierStat.Defense,
                 CombatModifierStat.Speed => ModifierStat.Speed,
+                CombatModifierStat.MaxHp => ModifierStat.MaxHp,
+                CombatModifierStat.MaxMana => ModifierStat.MaxMana,
+                CombatModifierStat.Strength => ModifierStat.Strength,
+                CombatModifierStat.Endurance => ModifierStat.Endurance,
+                CombatModifierStat.Agility => ModifierStat.Agility,
+                CombatModifierStat.Intelligence => ModifierStat.Intelligence,
+                CombatModifierStat.MagicPower => ModifierStat.MagicPower,
+                CombatModifierStat.CritChance => ModifierStat.CritChance,
+                CombatModifierStat.CritDamage => ModifierStat.CritDamage,
+                CombatModifierStat.Penetration => ModifierStat.Penetration,
+                CombatModifierStat.LifeSteal => ModifierStat.LifeSteal,
+                CombatModifierStat.Accuracy => ModifierStat.Accuracy,
+                CombatModifierStat.Execution => ModifierStat.Execution,
+                CombatModifierStat.MagicResistance => ModifierStat.MagicResistance,
+                CombatModifierStat.BlockChance => ModifierStat.BlockChance,
+                CombatModifierStat.BlockPower => ModifierStat.BlockPower,
+                CombatModifierStat.Dodge => ModifierStat.Dodge,
+                CombatModifierStat.HpRegen => ModifierStat.HpRegen,
+                CombatModifierStat.Thorns => ModifierStat.Thorns,
+                CombatModifierStat.ManaRegen => ModifierStat.ManaRegen,
+                CombatModifierStat.ManaCostReduction => ModifierStat.ManaCostReduction,
+                CombatModifierStat.HealingPower => ModifierStat.HealingPower,
+                CombatModifierStat.HealingReceived => ModifierStat.HealingReceived,
+                CombatModifierStat.Initiative => ModifierStat.Initiative,
+                CombatModifierStat.StatusResistance => ModifierStat.StatusResistance,
+                CombatModifierStat.EffectDuration => ModifierStat.EffectDuration,
                 _ => throw new ArgumentOutOfRangeException(nameof(modifier)),
             },
             Type = ConsumableEffectMapper.ToContract(modifier.Type),

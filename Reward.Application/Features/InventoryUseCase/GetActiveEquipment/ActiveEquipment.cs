@@ -17,6 +17,7 @@ public sealed record EquippedItem(
     IReadOnlyList<CombatModifier> Modifiers
 )
 {
+    public Reward.Domain.Services.WeaponScaling? Scaling { get; init; }
     public string VisualKey { get; init; } = string.Empty;
 }
 
