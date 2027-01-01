@@ -43,7 +43,13 @@ public sealed class TestDatabase : IAsyncDisposable
         await connection.OpenAsync();
         Respawner respawner = await Respawner.CreateAsync(
             connection,
-            new RespawnerOptions { DbAdapter = DbAdapter.Postgres, SchemasToInclude = ["public"] }
+            new RespawnerOptions
+            {
+                DbAdapter = DbAdapter.Postgres,
+                SchemasToInclude = ["public"],
+                // Reset application data, keeping the schema's applied migration history.
+                TablesToIgnore = [new Respawn.Graph.Table("__EFMigrationsHistory")],
+            }
         );
 
         return new TestDatabase(databaseName, connectionString, respawner);

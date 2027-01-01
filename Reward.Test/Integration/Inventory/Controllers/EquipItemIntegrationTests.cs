@@ -132,14 +132,14 @@ public sealed class EquipItemIntegrationTests(InventoryControllerFixture fixture
         gear.ItemInstanceId.Should().Be(newSword.ItemInstanceId.ToString());
     }
 
-    [Fact]
-    public async Task EquipItem_TwoHandedSword_OccupiesBothHandSlots()
+    [Theory]
+    [InlineData("TWO_HANDED_SWORD")]
+    [InlineData("BOW")]
+    [InlineData("SPEAR")]
+    [InlineData("HALBERD")]
+    public async Task EquipItem_TwoHandedWeapon_OccupiesBothHandSlots(string category)
     {
-        SeededItem sword = await SeedItemAsync(
-            "TWO_HANDED_SWORD",
-            "RIGHT_HAND",
-            createLeftHand: true
-        );
+        SeededItem sword = await SeedItemAsync(category, "RIGHT_HAND", createLeftHand: true);
 
         HttpResponseMessage response = await Fixture.HttpClient.PutAsJsonAsync(
             $"/api/rewards/v1/heroes/{WarriorHeroId}/inventory/items/{sword.ItemInstanceId}/equipment",

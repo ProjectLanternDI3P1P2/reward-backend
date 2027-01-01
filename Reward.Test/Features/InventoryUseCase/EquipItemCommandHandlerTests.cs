@@ -52,12 +52,16 @@ public sealed class EquipItemCommandHandlerTests
         );
     }
 
-    [Fact]
-    public async Task Handle_TwoHandedSword_ReplacesBothHandsAndOccupiesBothSlots()
+    [Theory]
+    [InlineData("TWO_HANDED_SWORD")]
+    [InlineData("BOW")]
+    [InlineData("SPEAR")]
+    [InlineData("HALBERD")]
+    public async Task Handle_TwoHandedWeapon_ReplacesBothHandsAndOccupiesBothSlots(string category)
     {
         EquipmentSlot rightHand = CreateSlot("RIGHT_HAND");
         EquipmentSlot leftHand = CreateSlot("LEFT_HAND");
-        ItemInstance twoHandedSword = CreateItemInstance("TWO_HANDED_SWORD");
+        ItemInstance twoHandedSword = CreateItemInstance(category);
         ItemInstance shield = CreateItemInstance(
             "SHIELD",
             status: ItemInstanceStatus.Equipped,

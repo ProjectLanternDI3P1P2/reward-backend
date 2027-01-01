@@ -13,6 +13,9 @@ public sealed class GetActiveEquipmentQueryHandlerTests
     [InlineData("LEFT_HAND", "WEAPON", 24, 0)]
     [InlineData("RIGHT_HAND", "SHIELD", 24, 0)]
     [InlineData("RIGHT_HAND", "TWO_HANDED_SWORD", -1, 0)]
+    [InlineData("RIGHT_HAND", "BOW", 17, 17)]
+    [InlineData("RIGHT_HAND", "SPEAR", 13, 13)]
+    [InlineData("RIGHT_HAND", "HALBERD", 19, 19)]
     public async Task Handle_ReturnsEquipmentAndOnlyTheActiveWeaponDamage(
         string equippedSlot,
         string category,
