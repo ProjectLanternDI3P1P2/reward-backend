@@ -12,6 +12,18 @@ public sealed class ItemCategoryEquipmentExtensionsTests
         new[] { EquipmentSlotName.RightHand, EquipmentSlotName.LeftHand }
     )]
     [InlineData(ItemCategory.Shield, new[] { EquipmentSlotName.LeftHand })]
+    [InlineData(
+        ItemCategory.Bow,
+        new[] { EquipmentSlotName.RightHand, EquipmentSlotName.LeftHand }
+    )]
+    [InlineData(
+        ItemCategory.Spear,
+        new[] { EquipmentSlotName.RightHand, EquipmentSlotName.LeftHand }
+    )]
+    [InlineData(
+        ItemCategory.Halberd,
+        new[] { EquipmentSlotName.RightHand, EquipmentSlotName.LeftHand }
+    )]
     [InlineData(ItemCategory.Armor, new[] { EquipmentSlotName.Body })]
     [InlineData(
         ItemCategory.Ring,
@@ -37,9 +49,14 @@ public sealed class ItemCategoryEquipmentExtensionsTests
             );
 
     [Fact]
-    public void IsTwoHanded_IsTrueOnlyForTheTwoHandedSword() =>
+    public void IsTwoHanded_IncludesBowsAndPolearms() =>
         Enum.GetValues<ItemCategory>()
             .Where(category => category.IsTwoHanded())
             .Should()
-            .Equal(ItemCategory.TwoHandedSword);
+            .BeEquivalentTo([
+                ItemCategory.TwoHandedSword,
+                ItemCategory.Bow,
+                ItemCategory.Spear,
+                ItemCategory.Halberd,
+            ]);
 }

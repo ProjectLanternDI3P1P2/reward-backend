@@ -62,7 +62,8 @@ public static class RewardFakeDataGenerator
             })
             .ToList();
 
-    public static IReadOnlyList<Item> GenerateItems(
+    /// <summary>Migration fingerprint only. Never use these fake products for new content.</summary>
+    public static IReadOnlyList<Item> GenerateLegacyItems(
         IReadOnlyList<Category> categories,
         IReadOnlyList<Rarity> rarities,
         DateTimeOffset now,

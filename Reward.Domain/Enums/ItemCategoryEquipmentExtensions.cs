@@ -15,8 +15,8 @@ public static class ItemCategoryEquipmentExtensions
     ) =>
         category switch
         {
-            // Match this before IsWeapon so a two-handed sword keeps both slots.
-            ItemCategory.TwoHandedSword =>
+            // Match this before IsWeapon so every two-handed weapon keeps both slots.
+            _ when category.IsTwoHanded() =>
             [
                 EquipmentSlotName.RightHand,
                 EquipmentSlotName.LeftHand,
@@ -34,7 +34,11 @@ public static class ItemCategoryEquipmentExtensions
 
     /// <summary>A two-handed item occupies every compatible slot at once.</summary>
     public static bool IsTwoHanded(this ItemCategory category) =>
-        category == ItemCategory.TwoHandedSword;
+        category
+            is ItemCategory.TwoHandedSword
+                or ItemCategory.Bow
+                or ItemCategory.Spear
+                or ItemCategory.Halberd;
 
     /// <summary>All slot codes, in display order.</summary>
     public static IReadOnlyList<string> AllSlotCodes { get; } =

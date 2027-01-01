@@ -143,6 +143,12 @@ public static class ConsumableCatalogueSeed
             ),
             cancellationToken
         );
+        foreach (var definition in Definitions.Where(x => items.ContainsKey(x.Id)))
+            items[definition.Id].VisualKey =
+                definition.Id == LifeFlaskId || definition.Id == MoonlightFlaskId ? "flask"
+                : definition.Category == ItemCategory.Vial ? "vial"
+                : "potion";
+        await context.SaveChangesAsync(cancellationToken);
         if (items.Count == ids.Length)
         {
             return items.Values.ToList();
@@ -168,6 +174,10 @@ public static class ConsumableCatalogueSeed
                 Id = definition.Id,
                 Name = definition.Name,
                 Description = definition.Description,
+                VisualKey =
+                    definition.Id == LifeFlaskId || definition.Id == MoonlightFlaskId ? "flask"
+                    : definition.Category == ItemCategory.Vial ? "vial"
+                    : "potion",
                 Category = categories[definition.Category.ToCode()],
                 Rarity = rarities[definition.Rarity.ToString()],
                 Stackable = true,

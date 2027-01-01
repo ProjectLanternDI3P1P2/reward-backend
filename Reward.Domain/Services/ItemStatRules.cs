@@ -2,8 +2,8 @@ using Reward.Domain.Enums;
 
 namespace Reward.Domain.Services;
 
-/// <summary>A flat bonus an item gives the hero who equips it.</summary>
-public sealed record ItemStat(string Stat, decimal Value);
+/// <summary>A flat or percentage bonus an item gives the hero who equips it.</summary>
+public sealed record ItemStat(string Stat, decimal Value, string Type = ItemStatRules.FlatType);
 
 /// <summary>
 /// The stats every equippable item carries, from its category and rarity. They use the
@@ -21,6 +21,7 @@ public static class ItemStatRules
 
     /// <summary>Modifier type of every stat here: added as is to the hero's value.</summary>
     public const string FlatType = "FLAT";
+    public const string PercentType = "PERCENT";
 
     /// <summary>
     /// The bonuses of an item of this category and rarity rank (1 = common … 5 = legendary).
@@ -33,6 +34,9 @@ public static class ItemStatRules
         {
             ItemCategory.Weapon or ItemCategory.Sword => [new(Attack, 2 * rank)],
             ItemCategory.TwoHandedSword => [new(Attack, 3 * rank), new(Speed, -1)],
+            ItemCategory.Bow => [new(Attack, 2 * rank), new(Speed, rank)],
+            ItemCategory.Spear => [new(Attack, 2 * rank), new(Defense, rank)],
+            ItemCategory.Halberd => [new(Attack, 4 * rank), new(Speed, -2)],
             ItemCategory.Armor => [new(Defense, 2 * rank), new(MaxHp, 5 * rank)],
             ItemCategory.Shield => [new(Defense, 3 * rank)],
             ItemCategory.Ring => [new(Attack, rank), new(Speed, rank)],

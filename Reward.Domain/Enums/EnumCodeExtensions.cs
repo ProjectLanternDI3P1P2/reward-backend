@@ -11,6 +11,9 @@ public static class EnumCodeExtensions
             ItemCategory.Weapon => "WEAPON",
             ItemCategory.Sword => "SWORD",
             ItemCategory.TwoHandedSword => "TWO_HANDED_SWORD",
+            ItemCategory.Bow => "BOW",
+            ItemCategory.Spear => "SPEAR",
+            ItemCategory.Halberd => "HALBERD",
             ItemCategory.Armor => "ARMOR",
             ItemCategory.Shield => "SHIELD",
             ItemCategory.Ring => "RING",
@@ -61,6 +64,9 @@ public static class EnumCodeExtensions
             "WEAPON" => ItemCategory.Weapon,
             "SWORD" => ItemCategory.Sword,
             "TWO_HANDED_SWORD" => ItemCategory.TwoHandedSword,
+            "BOW" => ItemCategory.Bow,
+            "SPEAR" => ItemCategory.Spear,
+            "HALBERD" => ItemCategory.Halberd,
             "ARMOR" => ItemCategory.Armor,
             "SHIELD" => ItemCategory.Shield,
             "RING" => ItemCategory.Ring,
@@ -112,7 +118,13 @@ public static class EnumCodeExtensions
         };
 
     public static bool IsWeapon(this ItemCategory category) =>
-        category is ItemCategory.Weapon or ItemCategory.Sword or ItemCategory.TwoHandedSword;
+        category
+            is ItemCategory.Weapon
+                or ItemCategory.Sword
+                or ItemCategory.TwoHandedSword
+                or ItemCategory.Bow
+                or ItemCategory.Spear
+                or ItemCategory.Halberd;
 
     public static bool IsConsumable(this ItemCategory category) =>
         category is ItemCategory.Potion or ItemCategory.Vial;

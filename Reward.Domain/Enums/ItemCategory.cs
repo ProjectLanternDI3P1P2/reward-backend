@@ -15,4 +15,7 @@ public enum ItemCategory
     Amulet,
     Potion,
     Vial,
+    Bow,
+    Spear,
+    Halberd,
 }

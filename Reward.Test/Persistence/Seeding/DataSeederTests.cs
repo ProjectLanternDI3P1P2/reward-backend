@@ -31,7 +31,9 @@ public sealed class DataSeederTests
         (await context.Inventories.CountAsync(TestContext.Current.CancellationToken))
             .Should()
             .Be(4);
-        (await context.Categories.CountAsync(TestContext.Current.CancellationToken)).Should().Be(7);
+        (await context.Categories.CountAsync(TestContext.Current.CancellationToken))
+            .Should()
+            .Be(10);
         (await context.Rarities.CountAsync(TestContext.Current.CancellationToken)).Should().Be(5);
         (await context.RewardSources.CountAsync(TestContext.Current.CancellationToken))
             .Should()
@@ -266,7 +268,7 @@ public sealed class DataSeederTests
     }
 
     [Fact]
-    public async Task SeedAsync_GeneratedItemsWithStockText_GetTheirDescriptionAndHandWrittenOnesAreKept()
+    public async Task SeedAsync_AuthoredDescriptionsAreRestoredAndUnmanagedOnesAreKept()
     {
         // Arrange a database seeded when generated items still had a Bogus stock text.
         await using RewardDbContext context = CreateInMemoryDbContext();
@@ -291,7 +293,7 @@ public sealed class DataSeederTests
             .ToDictionary(item => item.Id, item => item.Description);
         handWritten.Should().HaveCount(9);
         List<Item> generated = items.Where(item => !handWritten.ContainsKey(item.Id)).ToList();
-        generated.Should().HaveCount(40);
+        generated.Should().HaveCount(EquipmentCatalogue.Items.Count);
         generated.Should().OnlyContain(item => item.Description.Length > 0);
         // The text Bogus wrote for these items before.
         var faker = new Bogus.Faker("en") { Random = new Bogus.Randomizer(7) };
@@ -305,7 +307,7 @@ public sealed class DataSeederTests
         foreach (Item item in generated)
         {
             item.Description.Should()
-                .Be(RewardFakeDataGenerator.DescribeItem(item.Category.Label, item.Rarity.Label));
+                .Be(EquipmentCatalogue.Items.Single(x => x.Code == item.CatalogueCode).Description);
         }
 
         items

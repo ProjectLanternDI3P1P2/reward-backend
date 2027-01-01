@@ -53,6 +53,12 @@ public static class DataSeeder
 
         await SeedItemsAsync(context, cancellationToken);
 
+        IReadOnlyList<Item> consumables = await ConsumableCatalogueSeed.SeedAsync(
+            context,
+            cancellationToken
+        );
+        await EquipmentCatalogueSeed.SeedAsync(context, cancellationToken);
+
         // Generated items seeded with a Bogus stock text get their useful description.
         await SeedGeneratedDescriptionsAsync(context, cancellationToken);
 
@@ -62,11 +68,8 @@ public static class DataSeeder
         // Seed chest contexts independently because older development databases already have inventories.
         await SeedChestLootDataAsync(context, cancellationToken);
 
-        IReadOnlyList<Item> consumables = await ConsumableCatalogueSeed.SeedAsync(
-            context,
-            cancellationToken
-        );
         await ConsumableLootSeed.SeedAsync(context, consumables, cancellationToken);
+        await EquipmentCatalogueLootSeed.SeedAsync(context, cancellationToken);
 
         // Also in databases seeded before: a consumable without effect must not drop.
         await RemoveLootWithoutEffectAsync(context, cancellationToken);
@@ -154,6 +157,11 @@ public static class DataSeeder
             .ToListAsync(cancellationToken);
         foreach (Item item in items)
         {
+            if (
+                item.CatalogueCode is not null
+                && !EquipmentCatalogue.Items.Any(x => x.Id == item.Id)
+            )
+                continue;
             if (item.Category.Label.TryToItemCategory()?.IsConsumable() == true)
             {
                 item.LevelRequired = 1;
@@ -208,6 +216,23 @@ public static class DataSeeder
             context.Categories.Add(category);
         }
 
+        // The legacy generator's seven categories stay frozen for migration fingerprints.
+        // New authored families add their dimensions without changing old item identities.
+        foreach (var category in EquipmentCatalogue.Items.Select(x => x.Category).Distinct())
+        {
+            if (categories.Any(existing => existing.Label == category.ToCode()))
+                continue;
+            var dimension = new Category
+            {
+                Id = Guid.NewGuid(),
+                Label = category.ToCode(),
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            categories.Add(dimension);
+            context.Categories.Add(dimension);
+        }
+
         List<Rarity> rarities = await context.Rarities.ToListAsync(cancellationToken);
         foreach (
             Rarity rarity in RewardFakeDataGenerator
@@ -229,15 +254,6 @@ public static class DataSeeder
                 .Where(slot => !slotNames.Contains(slot.Name))
         );
         await context.SaveChangesAsync(cancellationToken);
-
-        // Generate the shared item catalogue after category and rarity rows exist.
-        if (await CatalogueItems(context).AnyAsync(cancellationToken))
-        {
-            return;
-        }
-
-        context.Items.AddRange(RewardFakeDataGenerator.GenerateItems(categories, rarities, now));
-        await context.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>Every item except the consumables, which have their own seed.</summary>
@@ -257,6 +273,13 @@ public static class DataSeeder
         List<EquipmentSlot> slots = await context.EquipmentSlots.ToListAsync(cancellationToken);
         // Item ids are random: order by name so the seeded shuffle stays reproducible.
         List<Item> items = await CatalogueItems(context)
+            .Where(item =>
+                item.CatalogueCode == null
+                || (
+                    !item.CatalogueCode.StartsWith("boss-")
+                    && !item.CatalogueCode.StartsWith("legacy-consumable-")
+                )
+            )
             .OrderBy(item => item.Name)
             .ToListAsync(cancellationToken);
 
