@@ -107,6 +107,26 @@ public static class EquipmentCatalogueSeed
         }
         await context.SaveChangesAsync(token);
 
+        // Free only the obsolete second slot. Keep the instance, its right hand, and all history.
+        var shortbows = items
+            .Where(x => WeaponScaling.IsShortbow(x.CatalogueCode))
+            .Select(x => x.Id)
+            .ToArray();
+        var left = EquipmentSlotName.LeftHand.ToCode();
+        var right = EquipmentSlotName.RightHand.ToCode();
+        var redundant = await context
+            .Equipment.Where(e =>
+                e.Slot.Name == left
+                && shortbows.Contains(e.ItemInstance.ItemId)
+                && context.Equipment.Any(main =>
+                    main.HeroId == e.HeroId
+                    && main.ItemInstanceId == e.ItemInstanceId
+                    && main.Slot.Name == right
+                )
+            )
+            .ToListAsync(token);
+        context.Equipment.RemoveRange(redundant);
+
         // Old rewards retain their historical display name, quantity and recipient. Backfill
         // only missing presentation metadata, so replay no longer guesses a type from text.
         var rewardItems = await context

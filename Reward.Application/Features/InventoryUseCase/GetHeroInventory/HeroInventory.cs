@@ -1,3 +1,5 @@
+using Reward.Domain.Services;
+
 namespace Reward.Application.Features.InventoryUseCase.GetHeroInventory;
 
 public sealed record HeroInventory(
@@ -37,6 +39,9 @@ public sealed record InventoryItem(
     /// </summary>
     public IReadOnlyList<InventoryItemStat> Stats { get; init; } = [];
 
+    public WeaponScaling? Scaling { get; init; }
+    public int BaseDamage { get; init; }
+    public bool TwoHanded { get; init; }
     public string VisualKey { get; init; } = string.Empty;
 
     public string Description { get; init; } = string.Empty;

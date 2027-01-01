@@ -48,7 +48,7 @@ public sealed class CatalogueInitializerIntegrationTests(ChestLootGrpcFixture fi
         await using AsyncServiceScope scope = Fixture.Services.CreateAsyncScope();
         RewardDbContext context = scope.ServiceProvider.GetRequiredService<RewardDbContext>();
         (await context.LootTables.CountAsync(token)).Should().Be(10);
-        (await context.Categories.CountAsync(token)).Should().Be(7);
+        (await context.Categories.CountAsync(token)).Should().Be(10); // Includes bows, spears and halberds.
         (await context.Rarities.CountAsync(token)).Should().Be(5);
         (await context.EquipmentSlots.CountAsync(token)).Should().Be(5);
         (await context.Modifiers.AnyAsync(token)).Should().BeTrue();

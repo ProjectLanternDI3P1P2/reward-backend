@@ -52,8 +52,9 @@ public sealed class GetHeroInventoryQueryHandler(
             List<Equipment> heroEquipment = itemInstance
                 .Equipment.Where(equipment => equipment.HeroId == request.HeroId)
                 .ToList();
-            IReadOnlyList<EquipmentSlotName> compatibleSlotNames =
-                category?.GetCompatibleSlotNames() ?? [];
+            IReadOnlyList<EquipmentSlotName> compatibleSlotNames = category?.GetCompatibleSlotNames(
+                itemInstance.Item.CatalogueCode
+            ) ?? [];
 
             InventoryItem item = new(
                 itemInstance.Id,
@@ -91,6 +92,9 @@ public sealed class GetHeroInventoryQueryHandler(
                     ))
                     .OrderBy(stat => stat.Stat, StringComparer.Ordinal)
                     .ToList(),
+                Scaling = Reward.Domain.Services.WeaponScaling.For(itemInstance.Item.CatalogueCode),
+                TwoHanded = category?.IsTwoHanded(itemInstance.Item.CatalogueCode) == true,
+                BaseDamage = itemInstance.Item.BaseDamage,
                 VisualKey = itemInstance.Item.VisualKey,
                 Description = itemInstance.Item.Description,
                 LevelRequired = itemInstance.Item.LevelRequired,

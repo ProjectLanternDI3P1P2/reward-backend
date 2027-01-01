@@ -53,6 +53,38 @@ public sealed class EquipItemCommandHandlerTests
     }
 
     [Theory]
+    [InlineData("trail-shortbow-1")]
+    [InlineData("boss-stormbranch")]
+    public async Task Handle_Shortbow_KeepsTheEquippedShield(string code)
+    {
+        EquipmentSlot right = CreateSlot("RIGHT_HAND");
+        EquipmentSlot left = CreateSlot("LEFT_HAND");
+        ItemInstance bow = CreateItemInstance("BOW");
+        bow.Item.CatalogueCode = code;
+        ItemInstance shield = CreateItemInstance(
+            "SHIELD",
+            status: ItemInstanceStatus.Equipped,
+            equipment: [CreateEquipment(left.Id)]
+        );
+        var repository = CreateRepository(bow, shield);
+        SetupSlots(repository, right);
+        await CreateHandler(repository)
+            .Handle(
+                new EquipItemCommand(WarriorHeroId, bow.Id, right.Id),
+                TestContext.Current.CancellationToken
+            );
+        shield.Status.Should().Be(ItemInstanceStatus.Equipped);
+        repository.Verify(r => r.RemoveEquipment(It.IsAny<Equipment>()), Times.Never);
+        repository.Verify(
+            r =>
+                r.AddEquipment(
+                    It.Is<Equipment>(e => e.ItemInstanceId == bow.Id && e.SlotId == right.Id)
+                ),
+            Times.Once
+        );
+    }
+
+    [Theory]
     [InlineData("TWO_HANDED_SWORD")]
     [InlineData("BOW")]
     [InlineData("SPEAR")]

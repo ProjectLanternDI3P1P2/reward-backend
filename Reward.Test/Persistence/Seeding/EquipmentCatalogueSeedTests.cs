@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Reward.Domain.Entities;
 using Reward.Domain.Enums;
+using Reward.Domain.Services;
 using Reward.Infrastructure.Persistence;
 using Reward.Infrastructure.Persistence.Seeding;
 
@@ -13,11 +14,7 @@ public sealed class EquipmentCatalogueSeedTests
     public void NewTwoHandedArms_OfferATradeoffAgainstSameRarityWeaponAndShieldLoadouts()
     {
         var standard = EquipmentCatalogue.Items.Where(x => !x.BossOnly).ToArray();
-        foreach (
-            var weapon in standard.Where(x =>
-                x.Category is ItemCategory.Bow or ItemCategory.Spear or ItemCategory.Halberd
-            )
-        )
+        foreach (var weapon in standard.Where(x => x.Category.IsTwoHanded(x.Code)))
         {
             var alternatives = new List<EquipmentCatalogue.Definition[]>();
             foreach (
@@ -25,7 +22,7 @@ public sealed class EquipmentCatalogueSeedTests
             )
             {
                 alternatives.Add([other]);
-                if (!other.Category.IsTwoHanded())
+                if (!other.Category.IsTwoHanded(other.Code))
                     alternatives.AddRange(
                         standard
                             .Where(x =>
@@ -64,6 +61,70 @@ public sealed class EquipmentCatalogueSeedTests
                 Bonus("SPEED")
             );
         }
+    }
+
+    [Fact]
+    public void WeaponProfiles_RespectAttributeAffinity()
+    {
+        foreach (var item in EquipmentCatalogue.Items.Where(x => x.Category.IsWeapon()))
+        {
+            var profile = WeaponScaling.For(item.Code);
+            profile.Should().NotBeNull(item.Name);
+            if (item.VisualKey == "wand")
+            {
+                profile!.Magical.Should().BeTrue();
+                profile.Intelligence.Should().BeGreaterThan(0);
+                continue;
+            }
+            profile!.Intelligence.Should().Be(0);
+            item.Stats.Should().NotContain(s => s.Stat.Contains("MANA") || s.Stat == "MAGIC_POWER");
+        }
+    }
+
+    [Fact]
+    public async Task ShortbowUpgrade_ReleasesOnlyDuplicateLeftHand_AndKeepsTheInstance()
+    {
+        await using var context = CreateContext();
+        var token = TestContext.Current.CancellationToken;
+        await DataSeeder.SeedCatalogueAsync(context, token);
+        var now = DateTimeOffset.UtcNow;
+        var bag = Inventory.CreateEmpty(Guid.NewGuid(), now);
+        var bow = context.Items.Single(x => x.CatalogueCode == "boss-stormbranch");
+        var held = new ItemInstance
+        {
+            Id = Guid.NewGuid(),
+            Inventory = bag,
+            Item = bow,
+            Quantity = 1,
+            Status = ItemInstanceStatus.Equipped,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        var slots = RewardFakeDataGenerator.CreateEquipmentSlots(now);
+        foreach (var slot in slots.Where(x => x.Name is "LEFT_HAND" or "RIGHT_HAND"))
+            context.Equipment.Add(
+                new Equipment
+                {
+                    Id = Guid.NewGuid(),
+                    HeroId = bag.HeroId,
+                    Slot = slot,
+                    ItemInstance = held,
+                    Quantity = 1,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                }
+            );
+        await context.SaveChangesAsync(token);
+        await DataSeeder.SeedCatalogueAsync(context, token);
+        await DataSeeder.SeedCatalogueAsync(context, token);
+        context.ChangeTracker.Clear();
+        var current = await context
+            .Equipment.Include(e => e.Slot)
+            .Include(e => e.ItemInstance)
+            .SingleAsync(token);
+        current.Slot.Name.Should().Be("RIGHT_HAND");
+        current.ItemInstanceId.Should().Be(held.Id);
+        current.ItemInstance.Status.Should().Be(ItemInstanceStatus.Equipped);
     }
 
     [Fact]
@@ -154,7 +215,8 @@ public sealed class EquipmentCatalogueSeedTests
             .Should()
             .OnlyContain(x =>
                 x.Category.Label.ToItemCategory().IsWeapon()
-                && x.Category.Label.ToItemCategory().IsTwoHanded()
+                && x.Category.Label.ToItemCategory().IsTwoHanded(x.CatalogueCode)
+                    == (x.VisualKey != "shortbow")
             );
         added.Select(x => x.Id).Should().OnlyHaveUniqueItems();
         var tables = await context
@@ -173,11 +235,19 @@ public sealed class EquipmentCatalogueSeedTests
             .Where(x => x.Stat == "SPEED")
             .Select(x => (x.Type, x.Value))
             .Should()
-            .BeEquivalentTo([("FLAT", 3m), ("PERCENT", 20m)]);
-        added
-            .Where(x => x.CatalogueCode!.StartsWith("boss-"))
+            .BeEquivalentTo([("PERCENT", 10m)]);
+        var pike = added.Single(x => x.CatalogueCode == "boss-last-gate-pike");
+        pike.Modifiers.Select(x => x.Modifier)
+            .Where(x => x.Stat == "DEFENSE")
+            .Select(x => (x.Type, x.Value))
             .Should()
-            .OnlyContain(x => x.Modifiers.Any(m => m.Modifier.Type == "PERCENT"));
+            .BeEquivalentTo([("FLAT", 12m), ("PERCENT", 20m)]);
+        added.Where(x => x.VisualKey == "shortbow").Should().HaveCount(6);
+        foreach (var item in added)
+            item.Category.Label.ToItemCategory()
+                .GetCompatibleSlotNames(item.CatalogueCode)
+                .Should()
+                .HaveCount(item.VisualKey == "shortbow" ? 1 : 2);
     }
 
     [Fact]
@@ -353,7 +423,11 @@ public sealed class EquipmentCatalogueSeedTests
         custom.LevelRequired.Should().Be(3);
         custom.VisualKey.Should().Be("mace");
         custom.Modifiers.Single().Modifier.Value.Should().Be(shared.Value);
-        authored.Modifiers.Should().HaveCount(1);
+        authored
+            .Modifiers.Select(m => m.Modifier.Stat)
+            .Should()
+            .BeEquivalentTo(["ATTACK", "CRIT_CHANCE", "ACCURACY"]);
+        authored.Modifiers.Should().Contain(m => m.ModifierId == shared.Id);
     }
 
     private static RewardDbContext CreateContext() =>

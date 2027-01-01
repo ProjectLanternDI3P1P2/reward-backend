@@ -57,7 +57,9 @@ public sealed class EquipItemCommandHandler(
         }
 
         ItemCategory category = itemInstance.Item.Category.Label.ToItemCategory();
-        IReadOnlyList<EquipmentSlotName> compatibleSlotNames = category.GetCompatibleSlotNames();
+        IReadOnlyList<EquipmentSlotName> compatibleSlotNames = category.GetCompatibleSlotNames(
+            itemInstance.Item.CatalogueCode
+        );
         if (compatibleSlotNames.Count == 0)
         {
             throw new ItemNotEquippableException("This item category cannot be equipped.");
@@ -79,7 +81,9 @@ public sealed class EquipItemCommandHandler(
             ?? throw new ItemNotEquippableException(
                 "The selected slot is not compatible with this item."
             );
-        IReadOnlyList<EquipmentSlot> targetSlots = category.IsTwoHanded()
+        IReadOnlyList<EquipmentSlot> targetSlots = category.IsTwoHanded(
+            itemInstance.Item.CatalogueCode
+        )
             ? compatibleSlots
             : [requestedSlot];
 
