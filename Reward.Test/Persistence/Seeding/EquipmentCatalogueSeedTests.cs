@@ -10,6 +10,82 @@ namespace Reward.Test.Persistence.Seeding;
 
 public sealed class EquipmentCatalogueSeedTests
 {
+    private sealed class Roll(int percent, int index) : IRandomNumberGenerator
+    {
+        public long NextInt64(long bound) =>
+            bound switch
+            {
+                100 => percent,
+                10 => index,
+                _ => 0,
+            };
+    }
+
+    [Fact]
+    public async Task Signatures_HaveOneThreePercentGateAndThreeDisjointPools()
+    {
+        await using var db = CreateContext();
+        var token = TestContext.Current.CancellationToken;
+        await DataSeeder.SeedCatalogueAsync(db, token);
+        var table = await db
+            .LootTables.Include(t => t.RarityRules)
+                .ThenInclude(r => r.Entries)
+                    .ThenInclude(e => e.Item)
+            .SingleAsync(t => t.Id == ConsumableLootSeed.BossLootTableId, token);
+        var all = new HashSet<string>();
+        foreach (
+            Guid? boss in new Guid?[]
+            {
+                BossLootSelectionService.MagmaBehemoth,
+                BossLootSelectionService.CryptSovereign,
+                BossLootSelectionService.AbyssalTyrant,
+                Guid.NewGuid(),
+                null,
+            }
+        )
+        {
+            bool known =
+                boss == BossLootSelectionService.MagmaBehemoth
+                || boss == BossLootSelectionService.CryptSovereign
+                || boss == BossLootSelectionService.AbyssalTyrant;
+            for (int index = 0; index < 10; index++)
+            {
+                string? code = null;
+                for (int roll = 0; roll < 100; roll++)
+                {
+                    var normal = new LootSelectionService(new Roll(roll, index));
+                    var loot = new BossLootSelectionService(normal).Select(table, boss);
+                    Assert.Contains(loot, e =>
+                        e.Item.Rarity.Rank >= 3
+                        && !e.Item.Category.Label.ToItemCategory().IsConsumable()
+                    );
+                    var sig = loot.SingleOrDefault(x =>
+                        x.Item.CatalogueCode?.StartsWith("boss-") == true
+                    );
+                    Assert.Equal(known && roll < 3, sig != null);
+                    if (sig is null)
+                        continue;
+                    Assert.Equal(1, sig.Quantity);
+                    code ??= sig.Item.CatalogueCode;
+                    Assert.Equal(code, sig.Item.CatalogueCode);
+                }
+                if (known)
+                    Assert.True(all.Add(code!));
+            }
+        }
+        Assert.Equal(30, all.Count);
+        Assert.All(EquipmentCatalogue.Items.Where(i => i.BossOnly), i =>
+        {
+            Assert.Contains(i.Code, all);
+            Assert.NotNull(EquipmentPowers.For(i.Code));
+        });
+        var ordinary = EquipmentCatalogue
+            .Items.Where(i => !i.BossOnly && EquipmentPowers.For(i.Code) != null)
+            .ToArray();
+        Assert.Equal(10, ordinary.Length);
+        Assert.All(ordinary, i => Assert.True(i.Rarity is ItemRarity.Epic or ItemRarity.Legendary));
+    }
+
     [Fact]
     public void NewTwoHandedArms_OfferATradeoffAgainstSameRarityWeaponAndShieldLoadouts()
     {
@@ -70,7 +146,7 @@ public sealed class EquipmentCatalogueSeedTests
         {
             var profile = WeaponScaling.For(item.Code);
             profile.Should().NotBeNull(item.Name);
-            if (item.VisualKey == "wand")
+            if (item.VisualKey == "wand" || item.Code == "boss-eclipse")
             {
                 profile!.Magical.Should().BeTrue();
                 profile.Intelligence.Should().BeGreaterThan(0);
@@ -179,7 +255,7 @@ public sealed class EquipmentCatalogueSeedTests
                 .ThenInclude(x => x.Entries)
             .ToListAsync(token);
         var bosses = EquipmentCatalogue.Items.Where(x => x.BossOnly).Select(x => x.Id).ToArray();
-        bosses.Should().HaveCount(11);
+        bosses.Should().HaveCount(30);
         tables
             .Single(x => x.Id == ConsumableLootSeed.BossLootTableId)
             .RarityRules.SelectMany(x => x.Entries)
@@ -210,7 +286,7 @@ public sealed class EquipmentCatalogueSeedTests
                 .ThenInclude(x => x.Modifier)
             .Where(x => types.Contains(x.Category.Label))
             .ToListAsync(token);
-        added.Should().HaveCount(36);
+        added.Should().HaveCount(38);
         added
             .Should()
             .OnlyContain(x =>

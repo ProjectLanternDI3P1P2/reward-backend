@@ -160,7 +160,7 @@ public sealed class GrantEnemyLootCommandHandler(
         }
 
         DateTimeOffset now = clock.UtcNow;
-        IReadOnlyList<SelectedLootItem> loot = SelectLoot(request.EnemyType, table);
+        IReadOnlyList<SelectedLootItem> loot = SelectLoot(request, table);
         // What each hero would hold, to know whether the next stack still fits.
         Dictionary<Guid, Inventory> copies = inventories.ToDictionary(
             pair => pair.Key,
@@ -332,7 +332,7 @@ public sealed class GrantEnemyLootCommandHandler(
         }
 
         // Every selected item comes from the enemy's loot table, by construction.
-        IReadOnlyList<SelectedLootItem> loot = SelectLoot(request.EnemyType, table);
+        IReadOnlyList<SelectedLootItem> loot = SelectLoot(request, table);
         DateTimeOffset now = clock.UtcNow;
         if (!CanReceive(inventory, loot, now))
         {
@@ -396,11 +396,11 @@ public sealed class GrantEnemyLootCommandHandler(
 
     // A boss always drops a high-rarity equipment item on top of its regular draws.
     private IReadOnlyList<SelectedLootItem> SelectLoot(
-        RewardSourceType enemyType,
+        GrantEnemyLootCommand request,
         LootTable table
     ) =>
-        enemyType == RewardSourceType.Boss
-            ? bossLootSelectionService.Select(table)
+        request.EnemyType == RewardSourceType.Boss
+            ? bossLootSelectionService.Select(table, request.MonsterDefinitionId)
             : lootSelectionService.Select(table);
 
     // Credits the loot to a throwaway copy of the inventory first. The real inventory is a

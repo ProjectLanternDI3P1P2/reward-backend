@@ -12,24 +12,94 @@ public sealed class BossLootSelectionService(LootSelectionService lootSelection)
 {
     private static readonly int MinimumGuaranteedRank = ItemRarity.Rare.ToRank();
 
-    /// <summary>Draws the boss loot and guarantees one high-rarity equipment item in it.</summary>
-    public IReadOnlyList<SelectedLootItem> Select(LootTable table)
+    public const int SignatureChancePercent = 3;
+
+    // Keyed by the definition frozen in Combat, never by display name, dungeon seed or floor.
+    public static readonly Guid MagmaBehemoth = Guid.Parse("0d89a169-cfa8-4c0f-8e27-59e1cedbb207");
+    public static readonly Guid CryptSovereign = Guid.Parse("0d89a169-cfa8-4c0f-8e27-59e1cedbb208");
+    public static readonly Guid AbyssalTyrant = Guid.Parse("0d89a169-cfa8-4c0f-8e27-59e1cedbb209");
+
+    private static readonly Dictionary<Guid, string[]> Pools = new()
+    {
+        [MagmaBehemoth] =
+        [
+            "boss-last-veil",
+            "boss-lanternheart",
+            "boss-last-gate-pike",
+            "boss-emberheart",
+            "boss-crown-thorns",
+            "boss-bastion",
+            "boss-titan",
+            "boss-cinderblade",
+            "boss-slagplate",
+            "boss-caldera",
+        ],
+        [CryptSovereign] =
+        [
+            "boss-rootbinder",
+            "boss-moonwake",
+            "boss-wayfarer",
+            "boss-verdant-vigil",
+            "boss-soulreaver",
+            "boss-bloodpact",
+            "boss-votive",
+            "boss-dirge",
+            "boss-wraith",
+            "boss-requiem",
+        ],
+        [AbyssalTyrant] =
+        [
+            "boss-stormbranch",
+            "boss-hollowwatch",
+            "boss-deepwarden-spear",
+            "boss-riftlord-halberd",
+            "boss-singularity",
+            "boss-eclipse",
+            "boss-breakwater",
+            "boss-tidecaller",
+            "boss-trident",
+            "boss-nightcurrent",
+        ],
+    };
+
+    public IReadOnlyList<SelectedLootItem> Select(LootTable table, Guid? monsterDefinitionId = null)
     {
         ArgumentNullException.ThrowIfNull(table);
+        var ordinary = LootSelectionService.OrdinaryLoot(table);
+        LootTable guaranteedTable = CreateGuaranteedTable(ordinary);
+        var drawn = lootSelection.Select(ordinary).ToList();
+        var index = drawn.FindIndex(s => IsGuaranteedLoot(s.Item));
 
-        // Reject a table that cannot honour the guarantee before consuming any randomness.
-        LootTable guaranteedTable = CreateGuaranteedTable(table);
-
-        IReadOnlyList<SelectedLootItem> drawn = lootSelection.Select(table);
-        if (drawn.Any(selected => IsGuaranteedLoot(selected.Item)))
+        // One roll for the entire party. Replace one guaranteed unit instead of inflating the
+        // number of items. A missing definition (old event) can only award ordinary equipment.
+        if (
+            monsterDefinitionId is Guid id
+            && Pools.TryGetValue(id, out var pool)
+            && lootSelection.DrawIndex(100) < SignatureChancePercent
+        )
         {
-            return drawn;
+            var code = pool[lootSelection.DrawIndex(pool.Length)];
+            var signature = table
+                .RarityRules.SelectMany(rule => rule.Entries)
+                .Select(entry => entry.Item)
+                .FirstOrDefault(item => item.CatalogueCode == code && IsGuaranteedLoot(item));
+            if (signature is not null)
+            {
+                if (index >= 0)
+                {
+                    var existing = drawn[index];
+                    if (existing.Quantity == 1)
+                        drawn.RemoveAt(index);
+                    else
+                        drawn[index] = existing with { Quantity = existing.Quantity - 1 };
+                }
+                drawn.Add(new SelectedLootItem(signature, 1));
+                return drawn.OrderBy(s => s.Item.Id).ToArray();
+            }
         }
-
-        // Draw the missing item with the table's own weights, restricted to qualifying entries.
-        // The drawn items cannot contain it, so it is added without any aggregation.
-        SelectedLootItem guaranteed = lootSelection.Select(guaranteedTable).Single();
-        return drawn.Append(guaranteed).OrderBy(selected => selected.Item.Id).ToList();
+        if (index < 0)
+            drawn.Add(lootSelection.Select(guaranteedTable).Single());
+        return drawn.OrderBy(s => s.Item.Id).ToArray();
     }
 
     // Builds a throwaway single-draw view of the table that keeps only the qualifying entries.

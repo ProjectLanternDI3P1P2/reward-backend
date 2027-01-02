@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Reward.Domain.Entities;
+using Reward.Domain.Enums;
 
 namespace Reward.Infrastructure.Persistence.Seeding;
 
@@ -31,7 +32,11 @@ public static class EquipmentCatalogueLootSeed
         foreach (LootTable table in tables)
         {
             bool boss = table.Id == ConsumableLootSeed.BossLootTableId;
-            var desired = items.Where(x => definitions[x.Id].BossOnly == boss).ToArray();
+            var desired = items
+                .Where(x =>
+                    boss ? x.Rarity.Rank >= ItemRarity.Rare.ToRank() : !definitions[x.Id].BossOnly
+                )
+                .ToArray();
             var desiredIds = desired.Select(x => x.Id).ToHashSet();
             foreach (LootRarityRule rule in table.RarityRules)
             foreach (

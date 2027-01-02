@@ -9,9 +9,13 @@ public sealed record SelectedLootItem(Item Item, int Quantity);
 /// <summary>Selects chest items by rarity weight, entry weight and inclusive quantity range.</summary>
 public sealed class LootSelectionService(IRandomNumberGenerator random)
 {
+    internal int DrawIndex(int bound) => (int)random.NextInt64(bound);
+
     /// <summary>Draws and aggregates the items configured by a loot table.</summary>
     public IReadOnlyList<SelectedLootItem> Select(LootTable table)
     {
+        // Signatures are reserved for the dedicated single boss roll, even in a custom chest.
+        table = OrdinaryLoot(table);
         // Reject an unusable table before consuming randomness so failures remain deterministic.
         if (table.DrawCount <= 0 || table.RarityRules.Count == 0)
         {
@@ -63,6 +67,30 @@ public sealed class LootSelectionService(IRandomNumberGenerator random)
             .Values.OrderBy(value => value.Item.Id)
             .Select(value => new SelectedLootItem(value.Item, value.Quantity))
             .ToList();
+    }
+
+    internal static LootTable OrdinaryLoot(LootTable table)
+    {
+        static bool Reserved(LootTableEntry e) =>
+            e.Item?.CatalogueCode?.StartsWith("boss-", StringComparison.Ordinal) == true;
+        if (!table.RarityRules.Any(rule => rule.Entries.Any(Reserved)))
+            return table;
+        var copy = new LootTable { Id = table.Id, DrawCount = table.DrawCount };
+        foreach (var rule in table.RarityRules)
+        {
+            var entries = rule.Entries.Where(e => !Reserved(e)).ToList();
+            if (entries.Count > 0 || rule.Entries.Count == 0)
+                copy.RarityRules.Add(
+                    new LootRarityRule
+                    {
+                        Id = rule.Id,
+                        RarityId = rule.RarityId,
+                        Weight = rule.Weight,
+                        Entries = entries,
+                    }
+                );
+        }
+        return copy;
     }
 
     private T PickWeighted<T>(IEnumerable<T> values, Func<T, int> weightSelector)

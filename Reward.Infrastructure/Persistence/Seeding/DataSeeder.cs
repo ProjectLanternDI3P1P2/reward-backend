@@ -385,6 +385,7 @@ public static class DataSeeder
         // Generated consumables have no effect: drinking them would do nothing, so they never drop.
         string[] consumableCategories = ConsumableCategories();
         List<Item> items = await CatalogueItems(context)
+            .Where(item => item.CatalogueCode == null || !item.CatalogueCode.StartsWith("boss-"))
             .Where(item =>
                 !consumableCategories.Contains(item.Category.Label.ToUpper()) || item.Effects.Any()
             )

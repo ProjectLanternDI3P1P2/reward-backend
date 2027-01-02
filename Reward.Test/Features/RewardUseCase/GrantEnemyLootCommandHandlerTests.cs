@@ -830,6 +830,28 @@ public sealed class GrantEnemyLootCommandHandlerTests
         withInvalidParticipant.Errors.Should().HaveCountGreaterThanOrEqualTo(3);
     }
 
+    [Fact]
+    public async Task FourHeroes_GetOneSignatureAndNoExtraGuaranteedEquipment()
+    {
+        var blade = CreateItem("Blade", "WEAPON", 3);
+        var signature = CreateItem("Last veil", "SHIELD", 5);
+        signature.CatalogueCode = "boss-last-veil";
+        var boss = SetupBossTable((signature, 100), (blade, 1));
+        var heroes = Enumerable
+            .Range(0, 4)
+            .Select(_ => CreateParticipant(ParticipationStatus.Active))
+            .ToArray();
+        var bags = heroes.Select(h => SetupInventory(h.HeroId)).ToArray();
+        var command = CreateBossCommand(boss, heroes) with
+        {
+            MonsterDefinitionId = BossLootSelectionService.MagmaBehemoth,
+        };
+        await CreateHandler().Handle(command, TestContext.Current.CancellationToken);
+        var drop = Assert.Single(bags.SelectMany(b => b.ItemInstances));
+        Assert.Equal(signature.Id, drop.ItemId);
+        Assert.Equal(1, drop.Quantity);
+    }
+
     private GrantEnemyLootCommandHandler CreateHandler(IRandomNumberGenerator? random = null)
     {
         var lootSelection = new LootSelectionService(random ?? new FirstRandom());

@@ -4,7 +4,7 @@ using Reward.Domain.Services;
 namespace Reward.Infrastructure.Persistence.Seeding;
 
 /// <summary>Authored equipment. Numbers, codes and visual keys are permanent identities.</summary>
-public static class EquipmentCatalogue
+public static partial class EquipmentCatalogue
 {
     public sealed record Definition(
         int Number,
@@ -463,7 +463,7 @@ public static class EquipmentCatalogue
                 "wand",
                 13,
                 [
-                    new(ItemStatRules.MagicPower, 5),
+                    new(ItemStatRules.MagicPower, 4),
                     new(ItemStatRules.ManaRegen, 1),
                     new(ItemStatRules.ManaCostReduction, 15),
                     new(ItemStatRules.Speed, 3),
@@ -532,7 +532,7 @@ public static class EquipmentCatalogue
                 "longbow",
                 21,
                 [
-                    new(ItemStatRules.Attack, 8),
+                    new(ItemStatRules.Attack, 6),
                     new(ItemStatRules.CritDamage, 25),
                     new(ItemStatRules.Accuracy, 4),
                     new(ItemStatRules.Speed, -2),
@@ -565,7 +565,7 @@ public static class EquipmentCatalogue
                 "hunting-spear",
                 17,
                 [
-                    new(ItemStatRules.Attack, 5),
+                    new(ItemStatRules.Attack, 2),
                     new(ItemStatRules.Defense, 25, ItemStatRules.PercentType),
                     new(ItemStatRules.Penetration, 4),
                 ],
@@ -598,7 +598,7 @@ public static class EquipmentCatalogue
                 "halberd",
                 26,
                 [
-                    new(ItemStatRules.Attack, 10),
+                    new(ItemStatRules.Attack, 8),
                     new(ItemStatRules.Execution, 25),
                     new(ItemStatRules.CritDamage, 15),
                     new(ItemStatRules.Speed, -4),
@@ -606,6 +606,7 @@ public static class EquipmentCatalogue
                 true
             ),
         ]);
+        items.AddRange(GuardianRelics());
         return items.AsReadOnly();
 
         void Add(
