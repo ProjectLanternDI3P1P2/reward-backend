@@ -9,6 +9,35 @@ namespace Reward.Test.Infrastructure.Messaging;
 public sealed class CombatResolutionDecoderTests
 {
     [Fact]
+    public void Decode_PropagatesTheBossIdentityAndAcceptsOlderMessages()
+    {
+        var input = CombatFixture.Victory();
+        input.IsSimulated = false;
+        var definition = Guid.NewGuid();
+        var boss = new DefeatedMonster
+        {
+            IsBoss = true,
+            ElementId = Guid.NewGuid().ToString(),
+            MonsterDefinitionId = definition.ToString(),
+        };
+        input.DefeatedMonsters.Add(boss);
+        Assert.Equal(
+            definition,
+            CombatResolutionDecoder
+                .Decode(input.ToByteArray(), input.MessageId)!
+                .Loot!.Single()
+                .MonsterDefinitionId
+        );
+        boss.ClearMonsterDefinitionId();
+        Assert.Null(
+            CombatResolutionDecoder
+                .Decode(input.ToByteArray(), input.MessageId)!
+                .Loot!.Single()
+                .MonsterDefinitionId
+        );
+    }
+
+    [Fact]
     public void Decode_RejectsUnreadableOrMismatchedInput()
     {
         CombatResolved valid = CombatFixture.Victory();

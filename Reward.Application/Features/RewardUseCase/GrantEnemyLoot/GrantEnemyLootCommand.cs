@@ -19,6 +19,8 @@ public sealed record GrantEnemyLootCommand(
     Guid? CombatId = null
 ) : ICommand<GrantEnemyLootResult>
 {
+    public Guid? MonsterDefinitionId { get; init; }
+
     // Keep old callers' keys. Seeded dungeon elements can occur in more than one run.
     public string RewardKey(Guid hero)
     {

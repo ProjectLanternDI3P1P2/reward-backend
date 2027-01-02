@@ -100,7 +100,13 @@ public static class CombatResolutionDecoder
                 CombatOutcome.Won,
                 recipients,
                 Guid.Parse(combat.CombatId)
-            ))
+            )
+            {
+                MonsterDefinitionId =
+                    m.IsBoss && Guid.TryParse(m.MonsterDefinitionId, out var definition)
+                        ? definition
+                        : null,
+            })
             .ToArray();
         return new RecordCombatXpCommand(snapshot, combat.Participants.Count, grants);
     }
