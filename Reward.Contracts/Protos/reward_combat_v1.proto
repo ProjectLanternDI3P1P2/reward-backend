@@ -30,6 +30,22 @@ message CombatInventorySnapshot {
   google.protobuf.Timestamp captured_at = 6;
   // Captured with the stats. Present even when the hero has no equipped items.
   CombatEquipmentLook equipment_look = 7;
+  // One per distinct equipped power, independent of occupied slot count.
+  repeated EquipmentPower powers = 8;
+}
+
+message EquipmentPower {
+  string catalogue_code = 1;
+  string name = 2;
+  string description = 3;
+  string trigger = 4;
+  string operation = 5;
+  int32 amount = 6;
+  int32 threshold = 7;
+  int32 cooldown_rounds = 8;
+  int32 chance_percent = 9;
+  int32 duration = 10;
+  int32 max_stacks = 11;
 }
 
 message CombatEquipmentLook {

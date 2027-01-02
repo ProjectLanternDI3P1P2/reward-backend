@@ -135,6 +135,7 @@ message EquippedItem {
   repeated CombatModifier modifiers = 6;
   string visual_key = 7;
   WeaponScaling scaling = 8;
+  EquipmentPower power = 9;
 }
 
 message CombatModifier {
