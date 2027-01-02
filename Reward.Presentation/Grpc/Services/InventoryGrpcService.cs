@@ -208,6 +208,7 @@ public sealed class InventoryGrpcService(ISender sender, InventoryBoundary bound
             Name = item.Name,
             Rarity = item.Rarity,
             VisualKey = item.VisualKey,
+            Power = item.Power is { } power ? CombatInventoryGrpcService.ToPower(power) : null,
             Scaling = item.Scaling is { } scale
                 ? new WeaponScaling
                 {

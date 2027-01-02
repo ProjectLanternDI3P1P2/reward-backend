@@ -13,6 +13,7 @@ public sealed record CombatInventoryView(
     DateTimeOffset CapturedAt
 )
 {
+    public IReadOnlyList<PowerSpec> Powers { get; init; } = [];
     public IReadOnlyList<CombatEquippedItemView> EquipmentLook { get; init; } = [];
 
     public static CombatInventoryView From(
@@ -52,6 +53,13 @@ public sealed record CombatInventoryView(
             capturedAt
         )
         {
+            Powers = session
+                .GetEquipmentItemsExcept(null)
+                .Select(x => EquipmentPowers.For(x.Item.CatalogueCode))
+                .OfType<PowerSpec>()
+                .DistinctBy(p => p.CatalogueCode)
+                .OrderBy(p => p.CatalogueCode, StringComparer.Ordinal)
+                .ToArray(),
             EquipmentLook = session
                 .GetEquipmentItemsExcept(null)
                 .Select(item => new CombatEquippedItemView(

@@ -42,6 +42,7 @@ public sealed record InventoryItem(
     public WeaponScaling? Scaling { get; init; }
     public int BaseDamage { get; init; }
     public bool TwoHanded { get; init; }
+    public Reward.Domain.Services.PowerSpec? Power { get; init; }
     public string VisualKey { get; init; } = string.Empty;
 
     public string Description { get; init; } = string.Empty;

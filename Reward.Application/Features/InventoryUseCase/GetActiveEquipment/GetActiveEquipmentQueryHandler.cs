@@ -71,6 +71,7 @@ public sealed class GetActiveEquipmentQueryHandler(IInventoryRepository reposito
         )
         {
             VisualKey = item.VisualKey,
+            Power = Reward.Domain.Services.EquipmentPowers.For(item.CatalogueCode),
             Scaling = Reward.Domain.Services.WeaponScaling.For(item.CatalogueCode),
         };
     }

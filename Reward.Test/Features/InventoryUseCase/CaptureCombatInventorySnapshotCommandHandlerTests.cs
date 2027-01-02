@@ -34,6 +34,7 @@ public sealed class CaptureCombatInventorySnapshotCommandHandlerTests
             baseDamage: 42,
             modifierStat: "ATTACK"
         );
+        weapon.Item.CatalogueCode = "boss-hollowwatch";
         var armor = NewRunItem(ItemCategory.Armor, "Armor", modifierStat: "DEFENSE");
         var unknown = NewRunItem(ItemCategory.Ring, "Ring", modifierStat: "LUCK");
         var potion = NewRunItem(ItemCategory.Potion, "Potion");
@@ -77,6 +78,11 @@ public sealed class CaptureCombatInventorySnapshotCommandHandlerTests
 
         CombatInventoryView snapshot = await handler.Handle(request, CancellationToken);
 
+        snapshot
+            .Powers.Should()
+            .ContainSingle()
+            .Which.CatalogueCode.Should()
+            .Be("boss-hollowwatch");
         snapshot.CapturedAt.Should().Be(DateTimeOffset.UnixEpoch);
         snapshot.ActiveWeapon!.BaseDamage.Should().Be(42);
         snapshot.ActiveWeapon.RunItemId.Should().Be(weapon.Id);

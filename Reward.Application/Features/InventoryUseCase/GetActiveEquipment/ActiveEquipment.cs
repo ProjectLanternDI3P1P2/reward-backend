@@ -18,6 +18,7 @@ public sealed record EquippedItem(
 )
 {
     public Reward.Domain.Services.WeaponScaling? Scaling { get; init; }
+    public Reward.Domain.Services.PowerSpec? Power { get; init; }
     public string VisualKey { get; init; } = string.Empty;
 }
 

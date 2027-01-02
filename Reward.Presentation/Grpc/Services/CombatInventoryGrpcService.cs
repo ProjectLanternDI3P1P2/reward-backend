@@ -56,6 +56,22 @@ public sealed class CombatInventoryGrpcService(ISender sender)
             request.HasPlayerId ? ParseGuid(request.PlayerId, "player_id") : null
         );
 
+    internal static EquipmentPower ToPower(Reward.Domain.Services.PowerSpec p) =>
+        new()
+        {
+            CatalogueCode = p.CatalogueCode,
+            Name = p.Name,
+            Description = p.Description,
+            Trigger = p.Trigger,
+            Operation = p.Operation,
+            Amount = p.Amount,
+            Threshold = p.Threshold,
+            ChancePercent = p.ChancePercent,
+            CooldownRounds = p.CooldownRounds,
+            Duration = p.Duration,
+            MaxStacks = p.MaxStacks,
+        };
+
     private static CombatInventorySnapshot ToReply(CombatInventoryView inventory)
     {
         var reply = new CombatInventorySnapshot
@@ -70,6 +86,7 @@ public sealed class CombatInventoryGrpcService(ISender sender)
             reply.ActiveWeapon = ToWeapon(weapon);
         }
 
+        reply.Powers.AddRange(inventory.Powers.Select(ToPower));
         reply.Consumables.AddRange(inventory.Consumables.Select(ToConsumable));
         reply.EquipmentModifiers.AddRange(inventory.EquipmentModifiers.Select(ToEquipmentModifier));
         reply.EquipmentLook.Items.AddRange(

@@ -92,6 +92,7 @@ public sealed class GetHeroInventoryQueryHandler(
                     ))
                     .OrderBy(stat => stat.Stat, StringComparer.Ordinal)
                     .ToList(),
+                Power = Reward.Domain.Services.EquipmentPowers.For(itemInstance.Item.CatalogueCode),
                 Scaling = Reward.Domain.Services.WeaponScaling.For(itemInstance.Item.CatalogueCode),
                 TwoHanded = category?.IsTwoHanded(itemInstance.Item.CatalogueCode) == true,
                 BaseDamage = itemInstance.Item.BaseDamage,
